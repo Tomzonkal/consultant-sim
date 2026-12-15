@@ -110,7 +110,7 @@ function readBody(req) {
     const chunks = [];
     req.on('data', (c) => {
       size += c.length;
-      if (size > 1_000_000) reject(new HttpError(413, 'Za duże żądanie.'));
+      if (size > 1_000_000) reject(new HttpError(413, 'Request too large.'));
       else chunks.push(c);
     });
     req.on('end', () => {
@@ -118,7 +118,7 @@ function readBody(req) {
       try {
         resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
       } catch {
-        reject(new HttpError(400, 'Niepoprawny JSON.'));
+        reject(new HttpError(400, 'Invalid JSON.'));
       }
     });
     req.on('error', reject);
@@ -129,7 +129,7 @@ function serveStatic(res, pathname) {
   const rel = pathname === '/' ? 'index.html' : decodeURIComponent(pathname.slice(1));
   const file = path.resolve(config.webDir, rel);
   if (!file.startsWith(config.webDir + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
-    return send(res, 404, 'Nie znaleziono', 'text/plain; charset=utf-8');
+    return send(res, 404, 'Not found', 'text/plain; charset=utf-8');
   }
   send(res, 200, fs.readFileSync(file), MIME[path.extname(file)] || 'application/octet-stream');
 }
@@ -145,7 +145,7 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, await handler(m.slice(1).map(decodeURIComponent), body, url.searchParams));
       }
     }
-    throw new HttpError(404, 'Nie ma takiego adresu API.');
+    throw new HttpError(404, 'No such API endpoint.');
   } catch (e) {
     if (!(e instanceof HttpError)) console.error(e);
     send(res, e.status || 500, { error: e.message });
@@ -153,8 +153,8 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(config.port, '127.0.0.1', () => {
-  console.log(`Symulator konsultanta: http://localhost:${config.port}`);
-  console.log(`Scenariusze: ${config.scenariosDir}`);
-  console.log(`Sesje:       ${config.sessionsDir}`);
-  console.log(config.fake ? 'Tryb testowy: odpowiedzi bez Claude (SIM_FAKE_CLAUDE=1)' : `Modele: postacie ${config.models.character}, reżyser ${config.models.director}, coach ${config.models.coach}`);
+  console.log(`Consultant simulator: http://localhost:${config.port}`);
+  console.log(`Scenarios: ${config.scenariosDir}`);
+  console.log(`Sessions:  ${config.sessionsDir}`);
+  console.log(config.fake ? 'Test mode: canned answers, no Claude (SIM_FAKE_CLAUDE=1)' : `Models: characters ${config.models.character}, director ${config.models.director}, coach ${config.models.coach}`);
 });

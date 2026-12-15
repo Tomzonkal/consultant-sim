@@ -1,93 +1,96 @@
-# Symulator Konsultanta
+# Consultant Simulator
 
 ### For humans
-- Lokalna aplikacja webowa do ćwiczenia rozmów z interesariuszami: postacie grane przez AI mają jawne role, ukryte cele i politykę.
-- Konsultant rozmawia na spotkaniach (wspólny czat), w rozmowach 1:1 i na kanale własnego zespołu, który sam z siebie wywiera presję.
-- Każda postać to folder z kartą w markdownie. Odpowiedzi generuje `claude -p` (twoje logowanie do Claude Code, bez klucza API).
-- Rozmowy zapisują się do plików w `sessions/<id>/channels/*.jsonl`, a strona je odczytuje.
-- Czas płynie: 10 dni roboczych do zarządu. Ludzie mają kalendarze (także losowe sprawy i spotkania między sobą), spotkania umawiasz w ich wolnych godzinach, a czat kosztuje czas.
-- Prowadzisz projekt: zespół developerów kosztuje co dzień, zlecasz mu zadania z briefem, decydujesz, gdy trafi na problem, a klient płaci za odebrane kamienie milowe. Skończą się pieniądze albo nie będzie odbioru dashboardu: przegrana.
-- Spotkania zużywają punkty aktywności. Gdy się skończą, twój dzień się kończy.
-- Na koniec coach (opus) ocenia sesję: kto cię popiera, które ukryte cele odkryłeś, co ci umknęło.
+- A local web app for practising conversations with stakeholders: characters played by AI have public roles, hidden goals and politics.
+- The consultant talks in meetings (a shared chat), in 1:1s and on their own team's channel, which applies pressure on its own.
+- Each character is a folder with a markdown card. Replies come from `claude -p` (your Claude Code login, no API key).
+- Conversations are saved to files in `sessions/<id>/channels/*.jsonl`, and the page reads them.
+- Time moves: 10 working days until the board meeting. People have calendars (including random errands and meetings among themselves), you book meetings in their free hours, and chat costs time.
+- You run a project: the developer team costs money every day, you assign tasks with a brief, decide when the team hits a problem, and the client pays for accepted milestones. If the money runs out or the dashboard isn't accepted, you lose.
+- Meetings use activity points. When they run out, your day is over.
+- At the end a coach (opus) reviews the session: who supports you, which hidden goals you uncovered, what you missed.
+- The first time you open a session, a short tour walks you through the screen. The "Tour" button in the top bar replays it.
 
-![Kick-off z klientem: spotkanie z Anną i Markiem](docs/spotkanie.png)
+![Client kick-off: a meeting with Anna and Marek](docs/meeting.png)
 
-![Widok projektu: budżet, kamienie milowe i zadania zespołu](docs/projekt.png)
+![Project view: budget, milestones and the team's tasks](docs/project.png)
 
-## Uruchomienie
+## Running it
 
-Potrzebne:
-- Node 20 lub nowszy. Projekt nie ma zależności npm, więc nie trzeba nic instalować.
-- [Claude Code](https://claude.com/claude-code) zainstalowany i zalogowany (polecenie `claude` w PATH). Postacie odpowiadają przez `claude -p`, więc rozmowy zużywają limit twojego konta Claude. Bez tego działa tylko tryb testowy.
+You need:
+- Node 20 or newer. The project has no npm dependencies, so there is nothing to install.
+- [Claude Code](https://claude.com/claude-code) installed and logged in (the `claude` command on your PATH). Characters reply through `claude -p`, so conversations use your Claude account's limits. Without it, only test mode works.
 
 ```bash
 git clone https://github.com/Tomzonkal/consultant-sim.git
 cd consultant-sim
 npm start            # http://localhost:4317
-npm run start:fake   # bez Claude, odpowiedzi testowe (do pracy nad UI)
-npm test             # testy backendu, bez wywołań Claude
+npm run start:fake   # no Claude, canned test replies (for UI work)
+npm test             # backend tests, no Claude calls
 ```
 
-Serwer nasłuchuje tylko na `127.0.0.1`, więc aplikacja jest dostępna wyłącznie z twojego komputera. Sesje zapisują się w `sessions/` i nie trafiają do gita.
+The server listens only on `127.0.0.1`, so the app is reachable only from your own computer. Sessions are saved in `sessions/` and are not committed to git.
 
-## Jak to działa
+## How it works
 
 ```
-scenarios/<scenariusz>/
-  scenariusz.md              brief, cel, wspólny kontekst, spotkania startowe, wiadomości otwierające
-  agents/<postać>/karta.md   karta postaci (folder agenta)
+scenarios/<scenario>/
+  scenario.md                brief, goal, shared context, project, starting meetings, opening messages
+  agents/<character>/card.md role card (the agent's folder)
 
-sessions/<data>-<scenariusz>/  jedna sesja treningowa
-  scenariusz.md, agents/       zamrożona kopia scenariusza (edycja kart nie zmienia trwającej sesji)
-  agents/<postać>/ostatnie-wywolanie.md   co postać ostatnio „zobaczyła” i co odpowiedziała (do strojenia kart)
-  channels/<kanał>.jsonl       czaty: jedna wiadomość na linię
-  state.json                   ukryty stan gry: zaufanie -5…+5, ujawnione sekrety, notatki
-  debrief.json, debrief.md     ocena coacha
+sessions/<date>-<scenario>/    one training session
+  scenario.md, agents/         frozen copy of the scenario (editing cards doesn't change a running session)
+  agents/<character>/last-call.md   what the character last "saw" and what it answered (for tuning cards)
+  channels/<channel>.jsonl     chats: one message per line
+  state.json                   hidden game state: support -5…+5, revealed secrets, notes, project
+  debrief.json, debrief.md     the coach's review
 ```
 
-Czas gry (`state.json` → `clock`):
-- Sesja trwa `dni_robocze` dni (pon–pt, 9:00–17:00). Zarząd jest następnego dnia roboczego o 9:00. Wtedy sesja kończy się sama i coach ją ocenia.
-- **Spotkania** (także 1:1 w cztery oczy) umawiasz w godzinach, w których wszyscy zaproszeni i ty jesteście wolni. Spotkanie trwa godzinę, maksymalnie 8 twoich wypowiedzi (każda to około 7 minut). Pisać można tylko w trakcie spotkania. Jeśli je opuścisz, uczestnicy tracą zaufanie.
-- **Czat** (1:1 i kanał zespołu): każda twoja wiadomość to 10 minut. Zajęta osoba odpisuje w swoim najbliższym wolnym czasie.
-- **Przesuń czas** (o godzinę, do jutra, do następnego spotkania): po drodze przychodzą zaległe odpowiedzi, a spotkania zaczynają się i kończą.
-- Po każdym spotkaniu z klientem, na którym byłeś, ktoś z zespołu komentuje je na kanale zespołu.
+Game time (`state.json` → `clock`):
+- A session lasts `working_days` days (Mon–Fri, 9:00–17:00). The board meets on the next working day at 9:00. At that point the session ends on its own and the coach reviews it.
+- **Meetings** (including face-to-face 1:1s) are booked in hours when everyone invited and you are free. A meeting lasts an hour, with at most 8 of your messages (each takes about 7 minutes). You can only write while the meeting is on. If you miss it, the participants lose trust in you.
+- **Chat** (1:1 and the team channel): each of your messages takes 10 minutes. A busy person replies in their next free slot.
+- **Advance time** (by an hour, to tomorrow, to the next meeting): pending replies arrive along the way, and meetings start and end.
+- After every client meeting you attended, someone from the team comments on it on the team channel.
 
-Punkty aktywności: `punkty_dzienne` na dzień. Spotkanie kosztuje `koszt_spotkania`, a rozmowa w cztery oczy i prośba o odbiór kosztują `koszt_rozmowy`. Przy zerze dzień się kończy (zespół pracuje do 17:00). Jeśli kończysz dzień wcześniej, niewykorzystane punkty przechodzą na jutro, najwyżej jedna dzienna pula.
+Activity points: `daily_points` per day. A meeting costs `meeting_cost`; a face-to-face talk and an acceptance request cost `talk_cost`. At zero your day ends (the team keeps working until 17:00). If you end the day early, unused points carry over to tomorrow, up to one daily pool.
 
-Projekt (sekcje w `scenariusz.md`, widok „Projekt” w sesji):
-- **Pieniądze:** `budzet_startowy`. Każda osoba z zespołu na projekcie kosztuje `stawka` z karty za dzień roboczy, nawet bez zadania. Można ją zdjąć z projektu.
-- **`## Zadania`:** `- id | tytuł | 8h | kto | zależności | opis`. Wycena zespołu to prawdziwy nakład ±20%. Praca postępuje tylko w wolnych godzinach osoby. Po skończeniu developer pisze wynik (tekst), oparty na briefie i tym, co zespół wie.
-- **`## Kamienie milowe`:** `- id | tytuł | kwota | kto odbiera | zadania`. Odbierający ocenia wyniki wobec sekcji „Oczekiwania przy odbiorze” ze swojej karty i swojego zaufania. Akceptuje i płaci albo odrzuca, a wtedy zlecasz poprawki.
-- **`## Problemy`:** `- id | zadanie | szansa | opis`, a pod spodem opcje `  - etykieta | efekty`. Efekty: `czas +6h`, `jakosc -1`, `koszt 2500`, `zaufanie marek +1`, `rozmowa marek` (zadanie czeka, aż porozmawiasz z tą osobą).
-- **`## Dane klienta`:** prawda o plikach. Zespół widzi tylko to, co da się zobaczyć w plikach.
-- **`## Spotkania zakulisowe`:** `- anna, marek | tytuł | szansa dziennie`. Po takim spotkaniu powstaje notatka, co sobie powiedzieli, i zmienia się ich zaufanie. W trybie trenera widać to w grupie „Zakulisie”.
-- **Wynik:** sukces, gdy ostatni kamień milowy jest odebrany i projekt zarobił. Przegrana, gdy pieniądze spadną poniżej zera albo do zarządu nie będzie odbioru.
+Project (sections in `scenario.md`, the "Project" view in a session):
+- **Money:** `starting_budget`. Every team member on the project costs their card's `rate` per working day, even without a task. You can take people off the project.
+- **`## Tasks`:** `- id | title | 8h | who | deps | description`. The team's estimate is the real effort ±20%. Work moves only in the person's free hours. When done, the developer writes up the result (text), based on the brief and what the team knows.
+- **`## Milestones`:** `- id | title | amount | acceptor | task ids`. The acceptor judges the results against the "Acceptance expectations" section of their card and their support for you. They accept and pay, or reject, and then you assign rework.
+- **`## Problems`:** `- id | task | chance | what happened`, with options underneath: `  - label | effects`. Effects: `time +6h`, `quality -1`, `cost 2500`, `trust marek +1`, `talk marek` (the task waits until you talk to that person).
+- **`## Client data`:** the truth about the files. The team sees only what can be seen in the files.
+- **`## Backstage meetings`:** `- anna, marek | title | chance per day`. After such a meeting there is a note of what they said to each other, and their support changes. In trainer mode you see it under "Backstage".
+- **Outcome:** success when the last milestone is accepted and the project made a profit. You lose if the money drops below zero or nothing is accepted by the board meeting.
 
-Na spotkaniu, po każdej twojej wypowiedzi:
-1. „Reżyser” (haiku) wybiera 1–2 osoby, które zabiorą głos. Przy jednej osobie odpowiada ona.
-2. Każda wybrana postać to osobne wywołanie `claude -p --safe-mode --tools ""` (sonnet) w jej folderze. Dostaje kartę, aktualną godzinę, swój kalendarz i tylko te rozmowy, w których brała udział. Członkowie twojego zespołu znają też przebieg spotkań z klientem.
-3. Postać zwraca odpowiedź, zmianę zaufania, ujawnione sekrety i ukrytą myśl. Wszystko trafia do plików sesji.
+In a meeting, after each of your messages:
+1. The "director" (haiku) picks 1–2 people to speak. With one person in the meeting, that person replies.
+2. Each chosen character is a separate `claude -p --safe-mode --tools ""` call (sonnet) in its own folder. It gets its card, the current time, its calendar and only the conversations it took part in. Members of your team also know how the client meetings went.
+3. The character returns a reply, a change in support, revealed secrets and a hidden thought. Everything goes into the session files.
 
-Tryb trenera (przełącznik w sesji) pokazuje ukryte zaufanie, sekrety i myśli postaci. Służy do testowania kart. Po zakończeniu sesji wszystko jest odsłonięte.
+Trainer mode (a toggle in the session) shows hidden support, secrets and the characters' thoughts. It's for testing cards. After the session ends, everything is revealed.
 
-## Ustawienia (zmienne środowiskowe)
+## Settings (environment variables)
 
-| Zmienna | Domyślnie | Co robi |
+| Variable | Default | What it does |
 |---|---|---|
-| `PORT` | `4317` | port serwera |
-| `SIM_MODEL_CHARACTER` | `sonnet` | model postaci |
-| `SIM_MODEL_DIRECTOR` | `haiku` | model wybierający, kto mówi |
-| `SIM_MODEL_COACH` | `opus` | model oceniający sesję |
-| `SIM_CHARACTER_EFFORT` | `low` | ile postać „myśli” przed odpowiedzią |
-| `SIM_FAKE_CLAUDE` | — | `1` = odpowiedzi testowe zamiast Claude |
-| `CLAUDE_BIN` | `claude` | ścieżka do CLI |
-| `SIM_NO_RANDOM` | — | `1` = bez losowych wpisów w kalendarzach i spotkań zakulisowych (testy) |
+| `PORT` | `4317` | server port |
+| `SIM_MODEL_CHARACTER` | `sonnet` | model for the characters |
+| `SIM_MODEL_DIRECTOR` | `haiku` | model that picks who speaks |
+| `SIM_MODEL_COACH` | `opus` | model that reviews the session |
+| `SIM_CHARACTER_EFFORT` | `low` | how much a character "thinks" before replying |
+| `SIM_FAKE_CLAUDE` | — | `1` = canned test replies instead of Claude |
+| `CLAUDE_BIN` | `claude` | path to the CLI |
+| `SIM_NO_RANDOM` | — | `1` = no random calendar entries or backstage meetings (tests) |
 
-## Pisanie kart
+## Writing cards
 
-Format i przykład są w edytorze w aplikacji (prawy panel) oraz w `scenarios/dashboard-2tyg/agents/*/karta.md`. Najważniejsze:
-- `## Publicznie` to jedyne, co widzi konsultant.
-- `## Sekrety`: każdy sekret ma postać `- [id] treść. Ujawni, gdy: warunek`. W warunku można odwołać się do zaufania (-5…+5) i do tego, czy rozmowa jest 1:1.
-- `strona: zespol` oznacza osobę z twojego zespołu. Takie osoby trafiają na kanał „Zespół” i wywierają presję.
-- `## Kalendarz`: wpisy w postaci `- pon-pt 9-12 | Tytuł` albo `- d3 13-15 | Tytuł | prywatne`. Wpisy prywatne konsultant widzi jako „Zajęte”, tytuły pozostałych są jawne, więc mogą być wskazówkami.
-- W scenariuszu: `dni_robocze`, `data_startu` (dzień miesiąca dla dnia 1, który jest poniedziałkiem), `start: d1 12:00`, a w spotkaniach startowych opcjonalnie godzina: `- kickoff | Kick-off | anna, marek | d1 12:00`.
+The format and an example are in the in-app editor (right panel) and in `scenarios/dashboard-2-weeks/agents/*/card.md`. The essentials:
+- Frontmatter: `name`, `role`, `side` (`team` or `client`), `color`, `start_support` (-5…+5), and for team members `rate` (PLN per working day).
+- `## Public` is the only thing the consultant sees.
+- `## Secrets`: each secret looks like `- [id] text. Reveals when: condition`. The condition can refer to support (-5…+5) and to whether the talk is 1:1.
+- `side: team` marks a person from your team. They join the "Team" channel and apply pressure.
+- `## Calendar`: entries like `- mon-fri 9-12 | Title` or `- d3 13-15 | Title | private`. Days: `mon`…`fri`, a range (`mon-fri`), a list (`tue,thu`), `daily`, or working days (`d3`, `d3-d5`). The consultant sees private entries as "Busy"; the titles of the others are visible, so they can be hints.
+- `## Random meetings`: a pool of titles for random calendar entries. `## Acceptance expectations`: what this person needs to accept a milestone.
+- In the scenario: `working_days`, `start_date` (the day of the month of day 1, which is a Monday), `start: d1 12:00`, and an optional time in the starting meetings: `- kickoff | Kick-off | anna, marek | d1 12:00`.

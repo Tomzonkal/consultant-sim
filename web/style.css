@@ -481,3 +481,14 @@ dialog::backdrop { background: rgb(10 20 25 / 0.45); }
   .row-actions { justify-content: flex-start; }
   .two-col { grid-template-columns: 1fr; }
 }
+
+/* Interface tour: a dimmed page with one element outlined and a card next to it */
+.tour { position: fixed; inset: 0; z-index: 1000; }
+.tour.centered { background: rgb(10 20 25 / 0.55); }
+.tour-spot { position: fixed; border-radius: 8px; box-shadow: 0 0 0 2px var(--accent), 0 0 0 9999px rgb(10 20 25 / 0.55); pointer-events: none; transition: left 0.15s, top 0.15s, width 0.15s, height 0.15s; }
+.tour-card { position: fixed; width: min(340px, calc(100vw - 32px)); display: grid; gap: 8px; padding: 16px 18px 14px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); }
+.tour-card h3 { margin: 0; font: 600 17px/1.25 var(--font-display); }
+.tour-card p { margin: 0; color: var(--muted); line-height: 1.5; }
+.tour-foot { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.tour-foot .skip { margin-right: auto; }
+@media (prefers-reduced-motion: reduce) { .tour-spot { transition: none; } }

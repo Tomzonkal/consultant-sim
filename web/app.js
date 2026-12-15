@@ -10,7 +10,7 @@ const POLL_MS = 1500;
 const DEBRIEF = '__debrief';
 const PROJECT = '__project';
 const isView = (id) => id === DEBRIEF || id === PROJECT;
-const money = (n) => `${Math.round(n).toLocaleString('pl-PL')} zł`;
+const money = (n) => `${Math.round(n).toLocaleString('en-US')} PLN`;
 
 // For humans: build DOM safely. Strings always become text nodes, never HTML.
 function h(tag, props, ...kids) {
@@ -41,7 +41,7 @@ async function api(method, url, body) {
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `Błąd serwera (${res.status})`);
+  if (!res.ok) throw new Error(data.error || `Server error (${res.status})`);
   return data;
 }
 
@@ -72,11 +72,11 @@ const initials = (name) =>
     .join('');
 const firstName = (c) => String(c?.name || '').split(' ')[0];
 const sign = (n) => (n > 0 ? `+${n}` : `${n}`);
-const fmtTime = (ts) => new Date(ts).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
-const fmtDate = (ts) => new Date(ts).toLocaleString('pl-PL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const fmtTime = (ts) => new Date(ts).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+const fmtDate = (ts) => new Date(ts).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 // For humans: game time is minutes since day 1, 00:00 (working days only); same labels as lib/clock.js.
-const WEEKDAYS = ['pon', 'wt', 'śr', 'czw', 'pt'];
+const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
 const hhmm = (m) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
 const dateOf = (day, first) => (first ? first + (day - 1) + 2 * Math.floor((day - 1) / 5) : null);
 const dayName = (day, first) => `${WEEKDAYS[(day - 1) % 5]} ${dateOf(day, first) ?? `(d${day})`}`;
@@ -84,9 +84,9 @@ const gtLabel = (t, first) => `${dayName(Math.floor(t / 1440) + 1, first)} · ${
 const dayPct = (m) => Math.max(0, Math.min(100, ((m - 540) / 480) * 100));
 const daysText = (hours) => {
   const d = hours / 8;
-  if (d === 0.5) return 'pół dnia';
-  if (d === 1) return '1 dzień';
-  return Number.isInteger(d) ? `${d} dni` : `${String(d).replace('.', ',')} dnia`;
+  if (d === 0.5) return 'half a day';
+  if (d === 1) return '1 day';
+  return `${d} days`;
 };
 
 function avatarEl(c, size = '') {
@@ -100,7 +100,7 @@ function meter(value, start) {
   const width = Math.abs(pos(value) - 50);
   return h(
     'div',
-    { class: 'meter', role: 'img', 'aria-label': `Zaufanie ${sign(value)} w skali od -5 do +5` },
+    { class: 'meter', role: 'img', 'aria-label': `Support ${sign(value)} on a scale from -5 to +5` },
     h('span', { class: 'zero' }),
     h('span', { class: `fill ${value < 0 ? 'neg' : ''}`, style: `left:${left}%;width:${width}%` }),
     start != null ? h('span', { class: 'start', style: `left:calc(${pos(start)}% - 1px)`, title: `Start: ${sign(start)}` }) : null,
@@ -114,8 +114,8 @@ function route() {
   cleanup();
   cleanup = () => {};
   const [view, id, sub] = location.hash.replace(/^#\/?/, '').split('/');
-  if (view === 'sesja' && id) cleanup = mountSession(decodeURIComponent(id), sub);
-  else if (view === 'edytor' && id) cleanup = mountEditor(decodeURIComponent(id));
+  if (view === 'session' && id) cleanup = mountSession(decodeURIComponent(id), sub);
+  else if (view === 'editor' && id) cleanup = mountEditor(decodeURIComponent(id));
   else mountHome();
 }
 window.addEventListener('hashchange', route);
@@ -125,13 +125,13 @@ route();
 
 async function mountHome() {
   fill($nav, );
-  fill($app, h('div', { class: 'home' }, h('p', { class: 'muted' }, 'Wczytuję…')));
+  fill($app, h('div', { class: 'home' }, h('p', { class: 'muted' }, 'Loading…')));
   let scenarios;
   let sessions;
   try {
     [scenarios, sessions] = await Promise.all([api('GET', '/api/scenarios'), api('GET', '/api/sessions')]);
   } catch (e) {
-    fill($app, h('div', { class: 'home' }, h('p', { class: 'error-note' }, `Nie mogę połączyć się z serwerem: ${e.message}`)));
+    fill($app, h('div', { class: 'home' }, h('p', { class: 'error-note' }, `Can't connect to the server: ${e.message}`)));
     return;
   }
 
@@ -139,7 +139,7 @@ async function mountHome() {
     class: 'input',
     id: 'consultant-name',
     value: store.get('consultantName', ''),
-    placeholder: 'np. Tomek',
+    placeholder: 'e.g. Tom',
     maxlength: '40',
     oninput: (e) => store.set('consultantName', e.target.value),
   });
@@ -148,7 +148,7 @@ async function mountHome() {
   async function start(scenarioId, btn) {
     const name = nameInput.value.trim();
     if (!name) {
-      startError.textContent = 'Wpisz swoje imię. Tak będą się do ciebie zwracać postacie.';
+      startError.textContent = 'Enter your name. The characters will call you by it.';
       startError.hidden = false;
       nameInput.focus();
       return;
@@ -156,7 +156,7 @@ async function mountHome() {
     btn.disabled = true;
     try {
       const { id } = await api('POST', '/api/sessions', { scenarioId, consultantName: name });
-      location.hash = `#/sesja/${id}`;
+      location.hash = `#/session/${id}`;
     } catch (e) {
       startError.textContent = e.message;
       startError.hidden = false;
@@ -176,23 +176,23 @@ async function mountHome() {
 
   const scenarioCards = scenarios.length
     ? scenarios.map((s) => {
-        const btn = h('button', { class: 'btn primary', onclick: () => start(s.id, btn) }, 'Rozpocznij sesję');
+        const btn = h('button', { class: 'btn primary', onclick: () => start(s.id, btn) }, 'Start session');
         return h(
           'article',
           { class: 'scenario-card' },
           h('h3', {}, s.title),
           h('p', { class: 'brief' }, (s.brief || '').split(/\n\s*\n/)[0]),
-          castGroup('Klient', s.characters.filter((c) => c.side === 'klient')),
-          castGroup('Twój zespół', s.characters.filter((c) => c.side === 'zespol')),
+          castGroup('Client', s.characters.filter((c) => c.side === 'client')),
+          castGroup('Your team', s.characters.filter((c) => c.side === 'team')),
           s.warnings.length ? h('ul', { class: 'warnings' }, s.warnings.map((w) => h('li', {}, w))) : null,
-          h('div', { class: 'actions' }, btn, h('a', { class: 'btn', href: `#/edytor/${s.id}` }, 'Edytuj karty postaci')),
+          h('div', { class: 'actions' }, btn, h('a', { class: 'btn', href: `#/editor/${s.id}` }, 'Edit character cards')),
         );
       })
-    : [h('div', { class: 'empty' }, 'Nie ma jeszcze scenariuszy. Utwórz pierwszy przyciskiem „Nowy scenariusz”.')];
+    : [h('div', { class: 'empty' }, 'No scenarios yet. Create the first one with “New scenario”.')];
 
   // For humans: "new scenario" form, hidden until asked for.
-  const newId = h('input', { class: 'input', id: 'new-scenario-id', placeholder: 'np. migracja-crm', pattern: '[a-z0-9][a-z0-9-]*' });
-  const newTitle = h('input', { class: 'input', id: 'new-scenario-title', placeholder: 'np. Migracja CRM bez przestoju' });
+  const newId = h('input', { class: 'input', id: 'new-scenario-id', placeholder: 'e.g. crm-migration', pattern: '[a-z0-9][a-z0-9-]*' });
+  const newTitle = h('input', { class: 'input', id: 'new-scenario-title', placeholder: 'e.g. CRM migration without downtime' });
   const newError = h('p', { class: 'error-note', hidden: true });
   const newForm = h(
     'form',
@@ -203,29 +203,29 @@ async function mountHome() {
         e.preventDefault();
         try {
           const { id } = await api('POST', '/api/scenarios', { id: newId.value.trim(), title: newTitle.value.trim() });
-          location.hash = `#/edytor/${id}`;
+          location.hash = `#/editor/${id}`;
         } catch (err) {
           newError.textContent = err.message;
           newError.hidden = false;
         }
       },
     },
-    h('div', { class: 'row' }, h('div', { class: 'field' }, h('label', { for: 'new-scenario-id' }, 'Identyfikator (nazwa folderu)'), newId), h('div', { class: 'field' }, h('label', { for: 'new-scenario-title' }, 'Tytuł'), newTitle)),
+    h('div', { class: 'row' }, h('div', { class: 'field' }, h('label', { for: 'new-scenario-id' }, 'ID (folder name)'), newId), h('div', { class: 'field' }, h('label', { for: 'new-scenario-title' }, 'Title'), newTitle)),
     newError,
-    h('div', { class: 'actions' }, h('button', { class: 'btn primary', type: 'submit' }, 'Utwórz i edytuj'), h('button', { class: 'btn ghost', type: 'button', onclick: () => (newForm.hidden = true) }, 'Anuluj')),
+    h('div', { class: 'actions' }, h('button', { class: 'btn primary', type: 'submit' }, 'Create and edit'), h('button', { class: 'btn ghost', type: 'button', onclick: () => (newForm.hidden = true) }, 'Cancel')),
   );
 
-  const statusPill = { active: ['w toku', 'active'], debriefing: ['ocena…', 'active'], done: ['zakończona', 'done'] };
+  const statusPill = { active: ['in progress', 'active'], debriefing: ['scoring…', 'active'], done: ['finished', 'done'] };
   const sessionList = sessions.length
     ? h(
         'div',
         { class: 'session-list' },
         sessions.map((s) => {
           const [label, cls] = statusPill[s.status] || [s.status, ''];
-          return h('a', { class: 'session-row', href: `#/sesja/${s.id}` }, h('span', { class: 't' }, s.scenarioTitle), h('span', { class: `pill ${cls}` }, label), h('span', { class: 'd' }, `${fmtDate(s.createdAt)} · ${s.consultantName}`));
+          return h('a', { class: 'session-row', href: `#/session/${s.id}` }, h('span', { class: 't' }, s.scenarioTitle), h('span', { class: `pill ${cls}` }, label), h('span', { class: 'd' }, `${fmtDate(s.createdAt)} · ${s.consultantName}`));
         }),
       )
-    : h('div', { class: 'empty' }, 'Tu pojawią się twoje sesje treningowe.');
+    : h('div', { class: 'empty' }, 'Your training sessions will appear here.');
 
   fill($app, 
     h(
@@ -237,15 +237,15 @@ async function mountHome() {
         h(
           'div',
           { class: 'home-intro' },
-          h('div', {}, h('h1', {}, 'Przećwicz trudną rozmowę, zanim zrobisz to z klientem'), h('p', {}, 'Każda postać ma jawną rolę, ukryte cele i własną politykę. Przekonaj ich na spotkaniach i w rozmowach 1:1, a na koniec coach oceni, co odkryłeś i co ci umknęło.')),
-          h('div', { class: 'field' }, h('label', { for: 'consultant-name' }, 'Twoje imię w symulacji'), nameInput),
+          h('div', {}, h('h1', {}, 'Practise the hard conversation before you have it with a client'), h('p', {}, 'Every character has a public role, hidden goals and their own politics. Win them over in meetings and 1:1 talks; at the end a coach scores what you uncovered and what you missed.')),
+          h('div', { class: 'field' }, h('label', { for: 'consultant-name' }, 'Your name in the simulation'), nameInput),
         ),
         startError,
         h(
           'div',
           { class: 'home-grid' },
-          h('section', {}, h('div', { class: 'section-title' }, h('h2', {}, 'Scenariusze'), h('button', { class: 'btn small', onclick: () => { newForm.hidden = false; newId.focus(); } }, 'Nowy scenariusz')), newForm, scenarioCards),
-          h('section', {}, h('div', { class: 'section-title' }, h('h2', {}, 'Twoje sesje')), sessionList),
+          h('section', {}, h('div', { class: 'section-title' }, h('h2', {}, 'Scenarios'), h('button', { class: 'btn small', onclick: () => { newForm.hidden = false; newId.focus(); } }, 'New scenario')), newForm, scenarioCards),
+          h('section', {}, h('div', { class: 'section-title' }, h('h2', {}, 'Your sessions')), sessionList),
         ),
       ),
     ),
@@ -256,7 +256,7 @@ async function mountHome() {
 
 function mountEditor(scenarioId) {
   const E = { files: null, saved: null, current: '__scenario', confirmDelete: false, alive: true };
-  const files = h('nav', { class: 'editor-files', 'aria-label': 'Pliki scenariusza' });
+  const files = h('nav', { class: 'editor-files', 'aria-label': 'Scenario files' });
   const pathEl = h('span', { class: 'path' });
   const toolbar = h('div', { class: 'editor-toolbar' });
   const text = h('textarea', { class: 'editor-text', id: 'editor-text', spellcheck: 'false', oninput: onEdit });
@@ -264,25 +264,30 @@ function mountEditor(scenarioId) {
   const help = h(
     'aside',
     { class: 'editor-help' },
-    h('h3', {}, 'Jak pisać karty'),
-    h('p', {}, 'Karta to zwykły markdown. Na górze ustawienia, niżej sekcje. Postać widzi całą kartę; konsultant tylko sekcję „Publicznie”.'),
-    h('h4', {}, 'Ustawienia karty'),
-    h('pre', {}, 'imie: Anna Wrona\nrola: Dyrektor Sprzedaży\nstrona: klient   (albo: zespol)\nkolor: #b45309\npoparcie_startowe: 1   (-5…5)'),
-    h('h4', {}, 'Sekrety'),
-    h('p', {}, 'Każdy sekret w osobnej linii, z identyfikatorem w nawiasie i warunkiem ujawnienia. Zaufanie to ukryty wskaźnik -5…5.'),
-    h('pre', {}, '- [obietnica] Obiecała zarządowi…\n  Ujawni, gdy: 1:1 i zaufanie co najmniej 2.'),
-    h('h4', {}, 'Scenariusz'),
-    h('pre', {}, '## Spotkania startowe\n- kickoff | Kick-off | anna, marek\n\n## Wiadomości otwierające\n- kickoff | anna | Dzień dobry…\n- zespol | ola | Hej!'),
-    h('p', {}, 'Kanał „zespol” powstaje sam z postaci, które mają „strona: zespol”. Po każdym spotkaniu z klientem ktoś z zespołu je komentuje.'),
-    h('h4', {}, 'Kalendarz'),
-    h('pre', {}, '## Kalendarz\n- pon-pt 9-12 | Migracja hurtowni\n- wt,czw 14-16 | Komitet IT\n- d3 9-17 | Szkolenie\n- d6 16-17 | Kolacja z DataPro | prywatne'),
-    h('p', {}, 'Dni: pon…pt, zakres (pon-pt), lista (wt,czw), codziennie albo konkretny dzień roboczy (d3, d9-d10). Wpis „prywatne” konsultant widzi jako „Zajęte”. Tytuły pozostałych wpisów może czytać, więc to dobre miejsce na wskazówki.'),
-    h('h4', {}, 'Czas w scenariuszu'),
-    h('pre', {}, 'dni_robocze: 10\ndata_startu: 1\nstart: d1 12:00\n\n## Spotkania startowe\n- kickoff | Kick-off | anna, marek | d1 12:00'),
-    h('p', {}, 'Zmiany działają w nowych sesjach. Trwające sesje mają własną kopię kart.'),
+    h('h3', {}, 'How to write cards'),
+    h('p', {}, 'A card is plain markdown: settings at the top, sections below. The character sees the whole card; the consultant sees only the “Public” section.'),
+    h('h4', {}, 'Card settings'),
+    h('pre', {}, 'name: Anna Wrona\nrole: Sales Director\nside: client   (or: team)\ncolor: #b45309\nstart_support: 1   (-5…5)\nrate: 1500   (team only: PLN per working day)'),
+    h('p', {}, 'Sections: ## Public, ## Personality and style, ## Hidden goals, ## Secrets, ## Relationships, ## What convinces you, ## Red lines, ## Calendar, ## Random meetings (a pool of titles), ## Acceptance expectations (used when this person accepts a milestone).'),
+    h('h4', {}, 'Secrets'),
+    h('p', {}, 'One secret per line, with an id in brackets and a condition for revealing it. Support is a hidden score from -5 to 5.'),
+    h('pre', {}, '- [promise] She promised the board…\n  Reveals when: 1:1 and support at least 2.'),
+    h('h4', {}, 'Scenario'),
+    h('pre', {}, '## Brief\n## Goal\n## Shared context\n\n## Starting meetings\n- kickoff | Kick-off | anna, marek\n\n## Opening messages\n- kickoff | anna | Good morning…\n- team | ola | Hi!'),
+    h('p', {}, 'The “team” channel is created automatically from the characters with “side: team”. After every client meeting someone from the team comments on it.'),
+    h('h4', {}, 'Calendar'),
+    h('pre', {}, '## Calendar\n- mon-fri 9-12 | Warehouse migration\n- tue,thu 14-16 | IT committee\n- d3 9-17 | Training\n- d6 16-17 | Dinner with DataPro | private'),
+    h('p', {}, 'Days: mon…fri, a range (mon-fri), a list (tue,thu), daily, or specific working days (d3, d9-d10). The consultant sees a “private” entry as “Busy”. The titles of other entries are visible, so they are a good place for hints.'),
+    h('h4', {}, 'Time in the scenario'),
+    h('pre', {}, 'working_days: 10\nstart_date: 1\nstart: d1 12:00\n\n## Starting meetings\n- kickoff | Kick-off | anna, marek | d1 12:00'),
+    h('p', {}, 'start_date is the day of the month of day 1, which is a Monday.'),
+    h('h4', {}, 'Project'),
+    h('pre', {}, 'starting_budget: 25000\ndaily_points: 8\nmeeting_cost: 3\ntalk_cost: 2\nseed: 42\n\n## Tasks\n- kpi | KPI definitions | 16h | bartek | inventory | Description\n\n## Milestones\n- kpi-ok | KPI list accepted | 12000 | marek | kpi\n\n## Problems\n- versions | kpi | 0.6 | What happened\n  - Ask Marek | talk marek\n  - Pick one yourself | time +6h, quality -1\n\n## Client data\nThe truth about the files.\n\n## Backstage meetings\n- anna, marek | Budget sync | 0.3'),
+    h('p', {}, 'Effects: time +6h, quality -1, cost 2500, trust marek +1, talk marek (the task waits until you talk to that person). The team sees only what the files show, not the whole “Client data” section.'),
+    h('p', {}, 'Changes apply to new sessions. Running sessions keep their own copy of the cards.'),
   );
   fill($app, h('div', { class: 'editor' }, files, h('section', { class: 'editor-main' }, toolbar, text, status), help));
-  fill($nav, h('span', { class: 'crumb' }, 'Edytor kart'), h('a', { class: 'btn ghost small', href: '#/' }, 'Wróć'));
+  fill($nav, h('span', { class: 'crumb' }, 'Card editor'), h('a', { class: 'btn ghost small', href: '#/' }, 'Back'));
 
   const dirty = () => {
     const out = [];
@@ -313,19 +318,19 @@ function mountEditor(scenarioId) {
 
   function renderFiles() {
     const d = new Set(dirty());
-    const nameOf = (src, fallback) => (src.match(/^imie:\s*(.+)$/m)?.[1] || fallback).trim();
-    const colorOf = (src) => src.match(/^kolor:\s*(#[0-9a-fA-F]{3,8})/m)?.[1];
+    const nameOf = (src, fallback) => (src.match(/^name:\s*(.+)$/m)?.[1] || fallback).trim();
+    const colorOf = (src) => src.match(/^color:\s*(#[0-9a-fA-F]{3,8})/m)?.[1];
     const item = (key, label, sub, avatar) =>
-      h('button', { class: `file-btn ${E.current === key ? 'on' : ''}`, onclick: () => select(key) }, avatar, h('span', { class: 'who' }, h('b', {}, label), h('span', {}, sub)), d.has(key) ? h('span', { class: 'dirty', title: 'Niezapisane zmiany' }) : null);
+      h('button', { class: `file-btn ${E.current === key ? 'on' : ''}`, onclick: () => select(key) }, avatar, h('span', { class: 'who' }, h('b', {}, label), h('span', {}, sub)), d.has(key) ? h('span', { class: 'dirty', title: 'Unsaved changes' }) : null);
     fill(files, 
-      h('span', { class: 'label' }, 'Scenariusz'),
-      item('__scenario', 'Opis scenariusza', 'scenariusz.md', h('span', { class: 'avatar sm system' }, '§')),
-      h('span', { class: 'label', style: 'margin-top:12px' }, 'Postacie (foldery agentów)'),
+      h('span', { class: 'label' }, 'Scenario'),
+      item('__scenario', 'Scenario description', 'scenario.md', h('span', { class: 'avatar sm system' }, '§')),
+      h('span', { class: 'label', style: 'margin-top:12px' }, 'Characters (agent folders)'),
       Object.keys(E.files.agents)
         .sort()
         .map((id) => {
           const src = E.files.agents[id];
-          return item(id, nameOf(src, id), `agents/${id}/karta.md`, avatarEl({ name: nameOf(src, id), color: colorOf(src) }, 'sm'));
+          return item(id, nameOf(src, id), `agents/${id}/card.md`, avatarEl({ name: nameOf(src, id), color: colorOf(src) }, 'sm'));
         }),
       addAgentForm(),
     );
@@ -334,9 +339,9 @@ function mountEditor(scenarioId) {
   let agentForm = null;
   function addAgentForm() {
     if (!agentForm) {
-      const id = h('input', { class: 'input', id: 'agent-id', placeholder: 'id, np. ewa' });
-      const name = h('input', { class: 'input', id: 'agent-name', placeholder: 'Imię i nazwisko' });
-      const side = h('select', { class: 'input', id: 'agent-side' }, h('option', { value: 'klient' }, 'strona klienta'), h('option', { value: 'zespol' }, 'twój zespół'));
+      const id = h('input', { class: 'input', id: 'agent-id', placeholder: 'id, e.g. ewa' });
+      const name = h('input', { class: 'input', id: 'agent-name', placeholder: 'Full name' });
+      const side = h('select', { class: 'input', id: 'agent-side' }, h('option', { value: 'client' }, 'client side'), h('option', { value: 'team' }, 'your team'));
       const err = h('p', { class: 'error-note', hidden: true });
       const form = h(
         'form',
@@ -363,9 +368,9 @@ function mountEditor(scenarioId) {
         name,
         side,
         err,
-        h('div', { class: 'actions' }, h('button', { class: 'btn primary small', type: 'submit' }, 'Dodaj'), h('button', { class: 'btn ghost small', type: 'button', onclick: () => (form.hidden = true) }, 'Anuluj')),
+        h('div', { class: 'actions' }, h('button', { class: 'btn primary small', type: 'submit' }, 'Add'), h('button', { class: 'btn ghost small', type: 'button', onclick: () => (form.hidden = true) }, 'Cancel')),
       );
-      const open = h('button', { class: 'btn small', style: 'margin-top:8px', onclick: () => { form.hidden = false; id.focus(); } }, 'Dodaj postać');
+      const open = h('button', { class: 'btn small', style: 'margin-top:8px', onclick: () => { form.hidden = false; id.focus(); } }, 'Add character');
       agentForm = h('div', {}, open, form);
     }
     return agentForm;
@@ -373,19 +378,19 @@ function mountEditor(scenarioId) {
 
   function renderToolbar() {
     const isAgent = E.current !== '__scenario';
-    pathEl.textContent = isAgent ? `scenarios/${scenarioId}/agents/${E.current}/karta.md` : `scenarios/${scenarioId}/scenariusz.md`;
+    pathEl.textContent = isAgent ? `scenarios/${scenarioId}/agents/${E.current}/card.md` : `scenarios/${scenarioId}/scenario.md`;
     const del = !isAgent
       ? null
       : E.confirmDelete
-        ? h('span', { class: 'confirm' }, 'Usunąć tę postać razem z folderem?', h('button', { class: 'btn danger small', onclick: removeAgent }, 'Usuń'), h('button', { class: 'btn ghost small', onclick: () => { E.confirmDelete = false; renderToolbar(); } }, 'Anuluj'))
-        : h('button', { class: 'btn danger small', onclick: () => { E.confirmDelete = true; renderToolbar(); } }, 'Usuń postać');
-    fill(toolbar, pathEl, del, h('button', { class: 'btn primary small', onclick: save }, 'Zapisz zmiany'));
+        ? h('span', { class: 'confirm' }, 'Delete this character and its folder?', h('button', { class: 'btn danger small', onclick: removeAgent }, 'Delete'), h('button', { class: 'btn ghost small', onclick: () => { E.confirmDelete = false; renderToolbar(); } }, 'Cancel'))
+        : h('button', { class: 'btn danger small', onclick: () => { E.confirmDelete = true; renderToolbar(); } }, 'Delete character');
+    fill(toolbar, pathEl, del, h('button', { class: 'btn primary small', onclick: save }, 'Save changes'));
   }
 
   async function save() {
     const changed = dirty();
     if (!changed.length) {
-      status.textContent = 'Nic do zapisania.';
+      status.textContent = 'Nothing to save.';
       return;
     }
     const body = { agents: {} };
@@ -397,7 +402,7 @@ function mountEditor(scenarioId) {
       const { warnings } = await api('PUT', `/api/scenarios/${scenarioId}/files`, body);
       E.saved = structuredClone(E.files);
       renderFiles();
-      fill(status, warnings.length ? h('span', { class: 'error-note' }, `Zapisano, ale sprawdź: ${warnings.join(' · ')}`) : h('span', {}, `Zapisano ${new Date().toLocaleTimeString('pl-PL')}.`));
+      fill(status, warnings.length ? h('span', { class: 'error-note' }, `Saved, but check: ${warnings.join(' · ')}`) : h('span', {}, `Saved at ${new Date().toLocaleTimeString('en-GB')}.`));
     } catch (e) {
       fill(status, h('span', { class: 'error-note' }, e.message));
     }
@@ -410,7 +415,7 @@ function mountEditor(scenarioId) {
       delete E.files.agents[id];
       delete E.saved.agents[id];
       select('__scenario');
-      status.textContent = `Usunięto postać „${id}”.`;
+      status.textContent = `Deleted character “${id}”.`;
     } catch (e) {
       fill(status, h('span', { class: 'error-note' }, e.message));
     }
@@ -436,7 +441,7 @@ function mountEditor(scenarioId) {
 function mountSession(sid, sub) {
   const S = {
     data: null,
-    channelId: sub === 'projekt' ? PROJECT : null,
+    channelId: sub === 'project' ? PROJECT : null,
     pendingChannel: null,
     charId: null,
     trainer: store.get('trainer', false),
@@ -460,29 +465,51 @@ function mountSession(sid, sub) {
   const url = (p = '') => `/api/sessions/${encodeURIComponent(sid)}${p}`;
 
   // For humans: the fixed skeleton: channel rail | conversation | dossier. Parts are re-rendered only when their data changes.
-  const rail = h('nav', { class: 'rail', 'aria-label': 'Kanały' });
+  const rail = h('nav', { class: 'rail', 'aria-label': 'Channels' });
   const head = h('div', { class: 'chat-head' });
   const banner = h('div', { class: 'banner', hidden: true, role: 'status' });
   const msgs = h('div', { class: 'messages', 'aria-live': 'polite' });
   const debriefPane = h('div', { class: 'debrief', hidden: true });
   const projectPane = h('div', { class: 'proj', hidden: true });
   const typing = h('div', { class: 'typing' });
-  const input = h('textarea', { id: 'msg-input', rows: '1', placeholder: 'Napisz wiadomość…', onkeydown: onKey, oninput: autosize });
-  const sendBtn = h('button', { class: 'btn primary', type: 'submit' }, 'Wyślij');
-  const contBtn = h('button', { class: 'btn', type: 'button', title: 'Postacie rozmawiają dalej bez ciebie', onclick: continueTalk }, 'Niech mówią dalej');
+  const input = h('textarea', { id: 'msg-input', rows: '1', placeholder: 'Write a message…', onkeydown: onKey, oninput: autosize });
+  const sendBtn = h('button', { class: 'btn primary', type: 'submit' }, 'Send');
+  const contBtn = h('button', { class: 'btn', type: 'button', title: 'The characters keep talking without you', onclick: continueTalk }, 'Let them talk');
   const hint = h('div', { class: 'hint' });
-  const composer = h('form', { class: 'composer', onsubmit: send }, input, h('div', { class: 'composer-actions' }, contBtn, sendBtn), hint);
+  const composer = h('form', { class: 'composer', onsubmit: send, 'data-tour': 'composer' }, input, h('div', { class: 'composer-actions' }, contBtn, sendBtn), hint);
   const chat = h('section', { class: 'chat' }, head, banner, msgs, debriefPane, projectPane, typing, composer);
-  const dossier = h('aside', { class: 'dossier', 'aria-label': 'Karta rozmówcy' });
+  const dossier = h('aside', { class: 'dossier', 'aria-label': 'Person card', 'data-tour': 'dossier' });
   const root = h('div', { class: 'session' }, rail, chat, dossier);
   const briefDialog = h('dialog', { 'aria-label': 'Brief' });
   fill($app, root, briefDialog);
-  fill($nav, h('span', { class: 'crumb' }, 'Wczytuję sesję…'));
+  fill($nav, h('span', { class: 'crumb' }, 'Loading session…'));
 
   const charById = (id) => S.data.characters.find((c) => c.id === id);
   const channel = (id) => S.data.channels.find((c) => c.id === id);
-  const heard = (ch) => ch.messages.filter((m) => m.author !== 'konsultant').length;
+  const heard = (ch) => ch.messages.filter((m) => m.author !== 'consultant').length;
   const changed = (part, key) => (S.keys[part] === key ? false : ((S.keys[part] = key), true));
+
+  // For humans: the interface tour's steps, using this scenario's numbers. Steps whose element is not on screen are skipped.
+  const tour = createTour(() => {
+    const d = S.data;
+    if (!d) return [];
+    const pr = d.project;
+    const cash = pr.enabled ? ` Next to them is the project’s cash: your team costs ${money(pr.burnPerDay)} per working day, and below zero you lose.` : '';
+    return [
+      { title: 'A quick tour', text: 'This shows where everything is on the session screen. Use the buttons or the arrow keys; Esc closes the tour. “Brief” and “Tour” in the top bar bring these back any time.' },
+      { target: 'clock', title: 'Game clock', text: `Time moves only when you act: a chat message takes 10 minutes, a turn in a meeting about 7. The board meets ${d.time.deadlineLabel}; that is your deadline.` },
+      { target: 'stats', title: 'Points and money', text: `Activity points for today: a meeting costs ${pr.costMeeting} pts, a face-to-face talk or an acceptance request ${pr.costTalk} pts. At zero your day ends; unused points carry over to tomorrow.${cash}` },
+      { target: 'advance', title: 'Advance time', text: 'Jump an hour, to the end of the day or to your next meeting. While time passes, people answer, meetings start and end, and the team works on its tasks.' },
+      { target: 'project', title: 'Project', text: 'Ask the team for estimates, assign tasks with a brief, decide when the team hits a problem, and ask the client to accept milestones. The client pays only for accepted milestones. A badge here means a decision is waiting.' },
+      { target: 'meetings', title: 'Meetings', text: '“Book a meeting” finds hours when everyone is free. In a meeting you get 8 turns. Don’t skip one: people who wait for you lose trust.' },
+      { target: 'team', title: 'Your team', text: 'Your developers talk here. They push back on promises, comment after client meetings, and report problems and finished work.' },
+      { target: 'dms', title: '1:1 chat', text: 'Private messages. A busy person answers later; “replies after 13:00” tells you when. People say in private what they won’t say in a meeting.' },
+      { target: 'composer', title: 'Writing', text: 'Type here and press Enter (Shift+Enter for a new line). In a meeting, “Let them talk” lets the characters carry on without you.' },
+      { target: 'dossier', title: 'Person card', text: 'What you officially know about the selected person, their calendar (entry titles can be hints) and your private notes. Click a face at the top to switch people.' },
+      { target: 'trainer', title: 'Trainer mode', text: 'Shows the hidden support, secrets and thoughts. It is for testing a scenario; leave it off when you practise.' },
+      { target: 'end', title: 'End session', text: 'When you are done, end the session and the coach scores it: who backs you, which hidden goals you found and what you missed. At the board meeting the session ends by itself.' },
+    ];
+  }, () => store.set('tourSeen', true));
 
   async function poll() {
     if (!S.alive) return;
@@ -531,8 +558,12 @@ function mountSession(sid, sub) {
     renderDossier();
     if (!S.briefShown) {
       S.briefShown = true;
-      const started = d.channels.some((c) => c.messages.some((m) => m.author === 'konsultant'));
-      if (!started && d.status === 'active') openBrief();
+      const started = d.channels.some((c) => c.messages.some((m) => m.author === 'consultant'));
+      if (!started && d.status === 'active') {
+        openBrief();
+        // For humans: the very first time, the interface tour follows the brief.
+        if (!store.get('tourSeen', false)) briefDialog.addEventListener('close', () => tour.start(), { once: true });
+      }
     }
   }
 
@@ -544,24 +575,25 @@ function mountSession(sid, sub) {
     if (!changed('nav', [d.status, S.trainer, S.confirmEnd, t.clock, S.advanceOpen, nextMeeting?.id, pr.points, pr.cash].join('|'))) return;
     const clock = h(
       'span',
-      { class: 'clock', title: t.long },
+      { class: 'clock', title: t.long, 'data-tour': 'clock' },
       h('b', {}, t.label),
-      h('span', {}, `dzień ${Math.min(t.day, t.days)} z ${t.days} · zarząd ${t.deadlineLabel}`),
+      h('span', {}, `day ${Math.min(t.day, t.days)} of ${t.days} · board ${t.deadlineLabel}`),
     );
     const stats = h(
       'span',
-      { class: 'stat-pills' },
-      h('span', { class: `pill-stat ${pr.points <= 0 ? 'low' : ''}`, title: `Punkty aktywności na dziś (dzienna pula ${pr.pointsDaily}). Spotkanie ${pr.costMeeting} pkt, rozmowa w cztery oczy ${pr.costTalk} pkt. Gdy się skończą, kończy się twój dzień.` }, h('b', {}, `${pr.points}`), ' pkt'),
-      pr.enabled ? h('span', { class: `pill-stat ${pr.runwayDays != null && pr.runwayDays < 2 ? 'low' : ''}`, title: `Spalanie: ${money(pr.burnPerDay)} dziennie` }, h('b', {}, money(pr.cash))) : null,
+      { class: 'stat-pills', 'data-tour': 'stats' },
+      h('span', { class: `pill-stat ${pr.points <= 0 ? 'low' : ''}`, title: `Activity points for today (daily pool ${pr.pointsDaily}). A meeting costs ${pr.costMeeting} pts, a face-to-face talk ${pr.costTalk} pts. When they run out, your day ends.` }, h('b', {}, `${pr.points}`), ' pts'),
+      pr.enabled ? h('span', { class: `pill-stat ${pr.runwayDays != null && pr.runwayDays < 2 ? 'low' : ''}`, title: `Burn: ${money(pr.burnPerDay)} per day` }, h('b', {}, money(pr.cash))) : null,
     );
     const parts = [h('span', { class: 'crumb' }, `${d.scenarioTitle} · ${d.consultantName}`), clock, stats];
     if (d.status === 'active') parts.push(advanceControl(nextMeeting));
     parts.push(h('button', { class: 'btn ghost small', onclick: openBrief }, 'Brief'));
+    parts.push(h('button', { class: 'btn ghost small', title: 'A step-by-step tour of this screen', onclick: () => tour.start() }, 'Tour'));
     if (d.status !== 'done') {
       parts.push(
         h(
           'label',
-          { class: 'toggle', title: 'Pokazuje ukryte zaufanie, sekrety i myśli postaci. Do testowania scenariusza.' },
+          { class: 'toggle', title: 'Shows the characters’ hidden support, secrets and thoughts. For testing a scenario.', 'data-tour': 'trainer' },
           h('input', {
             type: 'checkbox',
             id: 'trainer-toggle',
@@ -573,7 +605,7 @@ function mountSession(sid, sub) {
               poll();
             },
           }),
-          'Tryb trenera',
+          'Trainer mode',
         ),
       );
     }
@@ -583,18 +615,18 @@ function mountSession(sid, sub) {
           ? h(
               'span',
               { class: 'confirm' },
-              'Zakończyć? Coach oceni rozmowy, a postacie przestaną odpowiadać.',
-              h('button', { class: 'btn primary small', onclick: endSession }, 'Zakończ i oceń'),
-              h('button', { class: 'btn ghost small', onclick: () => { S.confirmEnd = false; renderNav(); } }, 'Anuluj'),
+              'End now? The coach will score your conversations and the characters will stop replying.',
+              h('button', { class: 'btn primary small', onclick: endSession }, 'End and score'),
+              h('button', { class: 'btn ghost small', onclick: () => { S.confirmEnd = false; renderNav(); } }, 'Cancel'),
             )
-          : h('button', { class: 'btn small', onclick: () => { S.confirmEnd = true; renderNav(); } }, 'Zakończ sesję'),
+          : h('button', { class: 'btn small', 'data-tour': 'end', onclick: () => { S.confirmEnd = true; renderNav(); } }, 'End session'),
       );
     } else if (d.status === 'debriefing') {
-      parts.push(h('span', { class: 'pill active' }, 'Coach ocenia…'));
+      parts.push(h('span', { class: 'pill active' }, 'Coach is scoring…'));
     } else {
-      parts.push(h('span', { class: 'pill done' }, 'Zakończona'));
+      parts.push(h('span', { class: 'pill done' }, 'Finished'));
     }
-    parts.push(h('a', { class: 'btn ghost small', href: '#/' }, 'Wszystkie sesje'));
+    parts.push(h('a', { class: 'btn ghost small', href: '#/' }, 'All sessions'));
     fill($nav, ...parts);
   }
 
@@ -603,8 +635,8 @@ function mountSession(sid, sub) {
     const t = S.data.time;
     const toggle = h(
       'button',
-      { class: 'btn small', 'aria-expanded': S.advanceOpen ? 'true' : 'false', onclick: () => { S.advanceOpen = !S.advanceOpen; renderNav(); } },
-      'Przesuń czas ▸',
+      { class: 'btn small', 'aria-expanded': S.advanceOpen ? 'true' : 'false', 'data-tour': 'advance', onclick: () => { S.advanceOpen = !S.advanceOpen; renderNav(); } },
+      'Advance time ▸',
     );
     if (!S.advanceOpen) return toggle;
     const missed = (target) => S.data.channels.filter((c) => c.type === 'meeting' && c.status !== 'done' && c.end <= target).map((c) => c.title);
@@ -615,7 +647,7 @@ function mountSession(sid, sub) {
         { class: 'menu-item', role: 'menuitem', onclick: () => advance(mode) },
         h('b', {}, label),
         note ? h('span', {}, note) : null,
-        skip.length ? h('span', { class: 'warn' }, `Ominiesz: ${skip.join(', ')}`) : null,
+        skip.length ? h('span', { class: 'warn' }, `You’ll miss: ${skip.join(', ')}`) : null,
       );
     };
     const lastDay = t.day >= t.days;
@@ -626,14 +658,14 @@ function mountSession(sid, sub) {
       h(
         'div',
         { class: 'menu', role: 'menu' },
-        option('O godzinę', 'hour', t.clock + 60),
+        option('One hour', 'hour', t.clock + 60),
         option(
-          lastDay ? 'Do posiedzenia zarządu' : 'Zakończ dzień',
+          lastDay ? 'To the board meeting' : 'End the day',
           'tomorrow',
           t.day * 1440 + 540,
-          lastDay ? 'To kończy sesję.' : `Jutro 9:00. Przenosisz ${Math.min(S.data.project.points, S.data.project.pointsDaily)} pkt.`,
+          lastDay ? 'This ends the session.' : `Tomorrow 9:00. You carry over ${Math.min(S.data.project.points, S.data.project.pointsDaily)} pts.`,
         ),
-        nextMeeting ? option(`Do spotkania „${nextMeeting.title}”`, 'next-meeting', null, nextMeeting.startLabel) : null,
+        nextMeeting ? option(`To the meeting “${nextMeeting.title}”`, 'next-meeting', null, nextMeeting.startLabel) : null,
       ),
     );
   }
@@ -668,51 +700,51 @@ function mountSession(sid, sub) {
         { class: `chan ${S.channelId === id ? 'on' : ''}`, onclick: () => selectChannel(id), 'aria-current': S.channelId === id ? 'true' : null },
         icon,
         h('span', { class: 'name' }, label, sub ? h('span', { class: 'sub' }, sub) : null),
-        isTyping ? h('span', { class: 'typing-dot' }, 'pisze…') : unread > 0 && S.channelId !== id ? h('span', { class: 'unread' }, unread) : null,
+        isTyping ? h('span', { class: 'typing-dot' }, 'typing…') : unread > 0 && S.channelId !== id ? h('span', { class: 'unread' }, unread) : null,
       );
     };
     const hash = (t) => h('span', { class: 'hash' }, t);
     const meetings = d.channels.filter((c) => c.type === 'meeting').sort((a, b) => a.start - b.start);
     const meetingState = (c) =>
-      ({ live: ['●', 'trwa teraz'], scheduled: ['◷', 'zaplanowane'], done: c.ghosted ? ['✕', 'opuszczone'] : ['✓', 'odbyte'] })[c.status];
+      ({ live: ['●', 'now'], scheduled: ['◷', 'scheduled'], done: c.ghosted ? ['✕', 'missed'] : ['✓', 'held'] })[c.status];
     const replyNote = (p) => {
       if (!p.busy) return p.role;
       const when = p.busy.untilDay === d.time.day ? p.busy.untilLabel : dayName(p.busy.untilDay, d.time.first);
-      return `odpisze po ${when}`;
+      return `replies after ${when}`;
     };
     const team = d.channels.filter((c) => c.type === 'team');
-    const dms = d.channels.filter((c) => c.type === 'dm').sort((a, b) => (charById(a.participants[0]).side === 'klient' ? 0 : 1) - (charById(b.participants[0]).side === 'klient' ? 0 : 1));
+    const dms = d.channels.filter((c) => c.type === 'dm').sort((a, b) => (charById(a.participants[0]).side === 'client' ? 0 : 1) - (charById(b.participants[0]).side === 'client' ? 0 : 1));
     fill(rail, 
-      d.status === 'done' ? h('div', { class: 'rail-group' }, item(DEBRIEF, 'Podsumowanie sesji', 'ocena coacha', hash('✓'))) : null,
+      d.status === 'done' ? h('div', { class: 'rail-group' }, item(DEBRIEF, 'Session summary', 'coach’s score', hash('✓'))) : null,
       d.project.enabled
         ? h(
             'div',
             { class: 'rail-group' },
             h(
               'button',
-              { class: `chan ${S.channelId === PROJECT ? 'on' : ''}`, onclick: () => selectChannel(PROJECT) },
+              { class: `chan ${S.channelId === PROJECT ? 'on' : ''}`, 'data-tour': 'project', onclick: () => selectChannel(PROJECT) },
               hash('▤'),
-              h('span', { class: 'name' }, 'Projekt', h('span', { class: 'sub' }, `${money(d.project.cash)} · ${d.project.tasks.filter((t) => t.status === 'done').length}/${d.project.tasks.length} zadań`)),
-              openProblems ? h('span', { class: 'unread warn-badge', title: 'Decyzje czekają' }, openProblems) : null,
+              h('span', { class: 'name' }, 'Project', h('span', { class: 'sub' }, `${money(d.project.cash)} · ${d.project.tasks.filter((t) => t.status === 'done').length}/${d.project.tasks.length} tasks`)),
+              openProblems ? h('span', { class: 'unread warn-badge', title: 'Decisions waiting' }, openProblems) : null,
             ),
           )
         : null,
       h(
         'div',
-        { class: 'rail-group' },
-        h('span', { class: 'label' }, 'Spotkania'),
+        { class: 'rail-group', 'data-tour': 'meetings' },
+        h('span', { class: 'label' }, 'Meetings'),
         meetings.map((c) => {
           const [icon, word] = meetingState(c);
           return item(c.id, c.title, `${c.startLabel} · ${word}`, hash(icon));
         }),
-        d.status === 'active' ? (S.meetingForm || h('button', { class: 'chan', onclick: () => openMeetingForm() }, hash('+'), h('span', { class: 'name muted' }, 'Umów spotkanie'))) : null,
+        d.status === 'active' ? (S.meetingForm || h('button', { class: 'chan', onclick: () => openMeetingForm() }, hash('+'), h('span', { class: 'name muted' }, 'Book a meeting'))) : null,
       ),
-      team.length ? h('div', { class: 'rail-group' }, h('span', { class: 'label' }, 'Twój zespół'), team.map((c) => item(c.id, c.title, c.participants.map((p) => firstName(charById(p))).join(', '), hash('#')))) : null,
+      team.length ? h('div', { class: 'rail-group', 'data-tour': 'team' }, h('span', { class: 'label' }, 'Your team'), team.map((c) => item(c.id, c.title, c.participants.map((p) => firstName(charById(p))).join(', '), hash('#')))) : null,
       d.revealed && d.channels.some((c) => c.type === 'backstage')
         ? h(
             'div',
             { class: 'rail-group' },
-            h('span', { class: 'label', title: 'Spotkania postaci bez ciebie. Widać je w trybie trenera i po sesji.' }, 'Zakulisie'),
+            h('span', { class: 'label', title: 'Meetings between characters without you. Visible in trainer mode and after the session.' }, 'Backstage'),
             d.channels
               .filter((c) => c.type === 'backstage')
               .sort((a, b) => a.start - b.start)
@@ -721,8 +753,8 @@ function mountSession(sid, sub) {
         : null,
       h(
         'div',
-        { class: 'rail-group' },
-        h('span', { class: 'label' }, 'Czat 1:1'),
+        { class: 'rail-group', 'data-tour': 'dms' },
+        h('span', { class: 'label' }, '1:1 chat'),
         dms.map((c) => {
           const p = charById(c.participants[0]);
           return item(c.id, p.name, replyNote(p), avatarEl(p, 'sm'));
@@ -733,7 +765,7 @@ function mountSession(sid, sub) {
 
   // For humans: book a one-hour meeting: tick people, pick one of the common free hours the server finds.
   function openMeetingForm(preselect = []) {
-    const title = h('input', { class: 'input', id: 'meeting-title', placeholder: 'Temat, np. Zakres MVP' });
+    const title = h('input', { class: 'input', id: 'meeting-title', placeholder: 'Topic, e.g. MVP scope' });
     const boxes = S.data.characters.map((c) => h('input', { type: 'checkbox', value: c.id, checked: preselect.includes(c.id) }));
     const slotsBox = h('div', { class: 'slots', 'aria-live': 'polite' });
     const err = h('p', { class: 'error-note', hidden: true });
@@ -741,21 +773,21 @@ function mountSession(sid, sub) {
     const costLabel = h('span', { class: 'label' });
     const updateCost = () => {
       const pr = S.data.project;
-      costLabel.textContent = `Umów spotkanie: 1 godzina, ${picked().length === 1 ? pr.costTalk : pr.costMeeting} pkt`;
+      costLabel.textContent = `Book a meeting: 1 hour, ${picked().length === 1 ? pr.costTalk : pr.costMeeting} pts`;
     };
     updateCost();
 
     async function loadSlots() {
       const ids = picked();
-      if (!ids.length) return fill(slotsBox, h('span', { class: 'muted' }, 'Zaznacz, kogo zapraszasz.'));
-      fill(slotsBox, h('span', { class: 'muted' }, 'Szukam wspólnych wolnych terminów…'));
+      if (!ids.length) return fill(slotsBox, h('span', { class: 'muted' }, 'Tick who you’re inviting.'));
+      fill(slotsBox, h('span', { class: 'muted' }, 'Looking for common free slots…'));
       try {
         const slots = await api('GET', url(`/slots?participants=${ids.map(encodeURIComponent).join(',')}`));
         fill(
           slotsBox,
           slots.length
             ? slots.map((s) => h('button', { type: 'button', class: 'slot', onclick: () => book(s.start) }, s.label))
-            : h('span', { class: 'error-note' }, 'Do zarządu nie ma godziny, w której wszyscy są wolni. Zaproś mniej osób.'),
+            : h('span', { class: 'error-note' }, 'There’s no hour before the board meeting when everyone is free. Invite fewer people.'),
         );
       } catch (x) {
         fill(slotsBox, h('span', { class: 'error-note' }, x.message));
@@ -783,10 +815,10 @@ function mountSession(sid, sub) {
       costLabel,
       title,
       S.data.characters.map((c, i) => h('label', { class: 'toggle' }, boxes[i], c.name)),
-      h('span', { class: 'label' }, 'Wolne terminy'),
+      h('span', { class: 'label' }, 'Free slots'),
       slotsBox,
       err,
-      h('div', { class: 'actions' }, h('button', { class: 'btn ghost small', type: 'button', onclick: () => { S.meetingForm = null; S.keys.rail = ''; renderRail(); } }, 'Anuluj')),
+      h('div', { class: 'actions' }, h('button', { class: 'btn ghost small', type: 'button', onclick: () => { S.meetingForm = null; S.keys.rail = ''; renderRail(); } }, 'Cancel')),
     );
     S.keys.rail = '';
     renderRail();
@@ -807,10 +839,10 @@ function mountSession(sid, sub) {
     const d = S.data;
     let text = null;
     let error = false;
-    if (S.error) [text, error] = [`Brak połączenia z serwerem: ${S.error}. Próbuję dalej.`, true];
+    if (S.error) [text, error] = [`No connection to the server: ${S.error}. Still trying.`, true];
     else if (S.flash && S.flash.until > Date.now()) [text, error] = [S.flash.text, true];
-    else if (d.debriefError) [text, error] = [`Coach nie przygotował oceny (${d.debriefError}). Spróbuj zakończyć sesję jeszcze raz.`, true];
-    else if (d.status === 'debriefing') text = 'Coach czyta wszystkie rozmowy razem z ukrytymi kartami i przygotowuje ocenę. To zwykle trwa 1–2 minuty.';
+    else if (d.debriefError) [text, error] = [`The coach couldn’t prepare the score (${d.debriefError}). Try ending the session again.`, true];
+    else if (d.status === 'debriefing') text = 'The coach is reading all the conversations together with the hidden cards and preparing the score. This usually takes 1–2 minutes.';
     banner.hidden = !text;
     banner.className = `banner ${error ? 'error' : ''}`;
     banner.textContent = text || '';
@@ -820,7 +852,7 @@ function mountSession(sid, sub) {
     const d = S.data;
     if (S.channelId === DEBRIEF) {
       if (!changed('chat', `debrief|${d.debrief?.createdAt}`)) return;
-      fill(head, h('h2', {}, 'Podsumowanie sesji'), h('span', { class: 'desc' }, 'Ocena coacha i odsłonięte karty postaci'));
+      fill(head, h('h2', {}, 'Session summary'), h('span', { class: 'desc' }, 'The coach’s score and the revealed character cards'));
       fill(debriefPane, ...renderDebrief(d.debrief));
       [msgs.hidden, typing.hidden, composer.hidden, debriefPane.hidden, projectPane.hidden] = [true, true, true, false, true];
       return;
@@ -829,7 +861,7 @@ function mountSession(sid, sub) {
       [msgs.hidden, typing.hidden, composer.hidden, debriefPane.hidden, projectPane.hidden] = [true, true, true, true, false];
       if (projectPane.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA') return;
       if (!changed('chat', `project|${JSON.stringify(d.project)}|${JSON.stringify(S.projectUi)}|${d.status}|${d.revealed}`)) return;
-      fill(head, h('div', {}, h('h2', {}, 'Projekt'), h('div', { class: 'desc' }, 'Budżet, zadania zespołu, decyzje i odbiory u klienta')));
+      fill(head, h('div', {}, h('h2', {}, 'Project'), h('div', { class: 'desc' }, 'Budget, team tasks, decisions and client acceptance')));
       fill(projectPane, ...renderProject());
       return;
     }
@@ -843,59 +875,59 @@ function mountSession(sid, sub) {
     S.keys.chatChannel = ch.id;
     [msgs.hidden, typing.hidden, debriefPane.hidden] = [false, false, true];
     const isMeeting = ch.type === 'meeting';
-    const myLines = ch.messages.filter((m) => m.author === 'konsultant').length;
+    const myLines = ch.messages.filter((m) => m.author === 'consultant').length;
     composer.hidden = d.status !== 'active' || (isMeeting && ch.status !== 'live') || ch.type === 'backstage';
     contBtn.hidden = !(isMeeting && ch.status === 'live' && ch.participants.length > 1);
-    input.placeholder = ch.type === 'dm' ? `Napisz do ${firstName(people[0])}…` : isMeeting ? 'Powiedz coś na spotkaniu…' : `Napisz na „${ch.title}”…`;
+    input.placeholder = ch.type === 'dm' ? `Write to ${firstName(people[0])}…` : isMeeting ? 'Say something in the meeting…' : `Write in “${ch.title}”…`;
     hint.textContent = isMeeting
-      ? `Spotkanie trwa do ${ch.endLabel}. Zostało ci ${Math.max(0, 8 - myLines)} z 8 wypowiedzi, każda to około 7 minut.`
-      : 'Każda wiadomość na czacie zajmuje ci 10 minut. Zajęte osoby odpisują, gdy znajdą chwilę. Enter wysyła, Shift+Enter robi nową linię.';
+      ? `The meeting runs until ${ch.endLabel}. You have ${Math.max(0, 8 - myLines)} of 8 turns left; each takes about 7 minutes.`
+      : 'Each chat message takes you 10 minutes. Busy people reply when they find a moment. Enter sends, Shift+Enter adds a new line.';
 
-    const meetingWord = { live: 'trwa teraz', scheduled: 'zaplanowane', done: ch.ghosted ? 'opuszczone' : 'odbyte' }[ch.status];
+    const meetingWord = { live: 'now', scheduled: 'scheduled', done: ch.ghosted ? 'missed' : 'held' }[ch.status];
     const desc = isMeeting
-      ? `${ch.participants.length === 1 ? 'Rozmowa w cztery oczy' : 'Spotkanie'} · ${ch.startLabel}–${ch.endLabel} · ${meetingWord}`
+      ? `${ch.participants.length === 1 ? 'Face-to-face talk' : 'Meeting'} · ${ch.startLabel}–${ch.endLabel} · ${meetingWord}`
       : {
-          dm: 'Czat 1:1. Nikt inny go nie widzi.',
-          team: 'Czat twojego zespołu. Klient go nie widzi.',
-          backstage: `Spotkanie bez ciebie · ${ch.startLabel}–${ch.endLabel}. Konsultant go nie widzi, to podgląd trenera.`,
+          dm: '1:1 chat. Nobody else sees it.',
+          team: 'Your team’s chat. The client doesn’t see it.',
+          backstage: `Meeting without you · ${ch.startLabel}–${ch.endLabel}. The consultant doesn’t see it; this is the trainer’s view.`,
         }[ch.type];
     const title = ch.type === 'dm' ? people[0].name : ch.title;
     const action =
       d.status !== 'active' || !isMeeting
         ? null
         : ch.status === 'scheduled'
-          ? h('button', { class: 'btn primary small', onclick: () => meetingAction(ch.id, 'join') }, `Przejdź do spotkania (${ch.startLabel})`)
+          ? h('button', { class: 'btn primary small', onclick: () => meetingAction(ch.id, 'join') }, `Go to the meeting (${ch.startLabel})`)
           : ch.status === 'live'
-            ? h('button', { class: 'btn small', onclick: () => meetingAction(ch.id, 'end') }, 'Zakończ spotkanie')
+            ? h('button', { class: 'btn small', onclick: () => meetingAction(ch.id, 'end') }, 'End meeting')
             : null;
     fill(
       head,
       h('div', {}, h('h2', {}, title), h('div', { class: 'desc' }, desc)),
       action,
-      h('div', { class: 'faces' }, people.map((p) => h('button', { title: `Karta: ${p.name}`, onclick: () => showCard(p.id) }, avatarEl(p)))),
-      h('button', { class: 'btn small narrow-only', onclick: () => root.classList.toggle('show-dossier') }, 'Karta'),
+      h('div', { class: 'faces' }, people.map((p) => h('button', { title: `Card: ${p.name}`, onclick: () => showCard(p.id) }, avatarEl(p)))),
+      h('button', { class: 'btn small narrow-only', onclick: () => root.classList.toggle('show-dossier') }, 'Card'),
     );
 
     const nearBottom = msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 120;
-    fill(msgs, ...(ch.messages.length ? ch.messages.map(renderMsg) : [h('p', { class: 'muted' }, ch.type === 'dm' ? `To prywatna rozmowa z ${charById(ch.participants[0]).name}. Zacznij, kiedy chcesz.` : 'Nikt jeszcze nic nie napisał. Zacznij rozmowę.')]));
+    fill(msgs, ...(ch.messages.length ? ch.messages.map(renderMsg) : [h('p', { class: 'muted' }, ch.type === 'dm' ? `This is a private chat with ${charById(ch.participants[0]).name}. Start whenever you like.` : 'Nobody has written anything yet. Start the conversation.')]));
     if (switched || nearBottom) msgs.scrollTop = msgs.scrollHeight;
 
     // For humans: the line under the chat: who is typing, or why nobody answers yet.
     const b = d.busy;
-    const waitingHere = ch.messages.at(-1)?.author === 'konsultant';
+    const waitingHere = ch.messages.at(-1)?.author === 'consultant';
     const allBusy = !isMeeting && ch.type !== 'backstage' && people.every((p) => p.busy);
     if (b && b.channel === ch.id) {
-      fill(typing, b.who === 'director' ? 'Ktoś zbiera się do odpowiedzi' : `${charById(b.who)?.name ?? b.who} pisze`, h('span', { class: 'dots' }));
+      fill(typing, b.who === 'director' ? 'Someone is about to answer' : `${charById(b.who)?.name ?? b.who} is typing`, h('span', { class: 'dots' }));
     } else if (waitingHere && d.queued > 0) {
-      fill(typing, 'Zegar idzie, odpowiedzi są w drodze', h('span', { class: 'dots' }));
+      fill(typing, 'The clock is running; replies are on their way', h('span', { class: 'dots' }));
     } else if (isMeeting && ch.status === 'scheduled' && d.status === 'active') {
-      fill(typing, `Spotkanie zaczyna się ${ch.startLabel}. „Przejdź do spotkania” przesuwa zegar na jego start.`);
+      fill(typing, `The meeting starts ${ch.startLabel}. “Go to the meeting” moves the clock to its start.`);
     } else if (isMeeting && ch.status === 'done') {
-      fill(typing, ch.ghosted ? 'Nie było cię na tym spotkaniu.' : 'Spotkanie się odbyło. To jest jego zapis.');
+      fill(typing, ch.ghosted ? 'You missed this meeting.' : 'The meeting is over. This is its transcript.');
     } else if (allBusy && d.status === 'active') {
       const p = people[0];
       const when = p.busy.untilDay === d.time.day ? p.busy.untilLabel : dayName(p.busy.untilDay, d.time.first);
-      fill(typing, ch.type === 'dm' ? `${p.name}: ${p.busy.title}. Odpisze po ${when}.` : `Wszyscy są zajęci. Ktoś odpisze po ${when}.`);
+      fill(typing, ch.type === 'dm' ? `${p.name}: ${p.busy.title}. Replies after ${when}.` : `Everyone is busy. Someone will reply after ${when}.`);
     } else {
       fill(typing);
     }
@@ -904,21 +936,21 @@ function mountSession(sid, sub) {
   function renderMsg(m) {
     const d = S.data;
     if (m.author === 'narrator') {
-      return h('div', { class: 'msg system narrator' }, h('span', { class: 'avatar system' }, '◌'), h('div', { class: 'body' }, h('div', { class: 'meta' }, h('b', {}, 'Przebieg rozmowy'), m.gt != null ? h('time', {}, gtLabel(m.gt, d.time.first)) : null), h('div', { class: 'text' }, m.text), (m.deltas || []).some((x) => x.delta) ? h('div', { class: 'hidden-meta' }, m.deltas.filter((x) => x.delta).map((x) => h('span', { class: `chip ${x.delta > 0 ? 'up' : 'down'}` }, `${firstName(charById(x.id))}: zaufanie ${sign(x.delta)}`))) : null));
+      return h('div', { class: 'msg system narrator' }, h('span', { class: 'avatar system' }, '◌'), h('div', { class: 'body' }, h('div', { class: 'meta' }, h('b', {}, 'How the talk went'), m.gt != null ? h('time', {}, gtLabel(m.gt, d.time.first)) : null), h('div', { class: 'text' }, m.text), (m.deltas || []).some((x) => x.delta) ? h('div', { class: 'hidden-meta' }, m.deltas.filter((x) => x.delta).map((x) => h('span', { class: `chip ${x.delta > 0 ? 'up' : 'down'}` }, `${firstName(charById(x.id))}: support ${sign(x.delta)}`))) : null));
     }
     if (m.author === 'system') {
       return h('div', { class: 'msg system' }, h('span', { class: 'avatar system' }, '!'), h('div', { class: 'body' }, h('div', { class: 'text' }, m.text)));
     }
-    const me = m.author === 'konsultant';
+    const me = m.author === 'consultant';
     const c = me ? null : charById(m.author);
     const hidden =
       d.revealed && !me && (m.thought || m.supportDelta || m.revealed?.length)
         ? h(
             'div',
             { class: 'hidden-meta' },
-            m.supportDelta ? h('span', { class: `chip ${m.supportDelta > 0 ? 'up' : 'down'}` }, `zaufanie ${sign(m.supportDelta)}`) : null,
-            (m.revealed || []).map((id) => h('span', { class: 'chip secret' }, `ujawnia: ${id}`)),
-            m.thought ? h('span', { class: 'thought' }, `myśli: ${m.thought}`) : null,
+            m.supportDelta ? h('span', { class: `chip ${m.supportDelta > 0 ? 'up' : 'down'}` }, `support ${sign(m.supportDelta)}`) : null,
+            (m.revealed || []).map((id) => h('span', { class: 'chip secret' }, `reveals: ${id}`)),
+            m.thought ? h('span', { class: 'thought' }, `thinks: ${m.thought}`) : null,
           )
         : null;
     return h(
@@ -928,7 +960,7 @@ function mountSession(sid, sub) {
       h(
         'div',
         { class: 'body' },
-        h('div', { class: 'meta' }, h('b', {}, me ? `${d.consultantName} (ty)` : c?.name ?? m.author), c ? h('span', { class: 'role' }, c.role) : null, h('time', { title: `Czas rzeczywisty: ${fmtTime(m.ts)}` }, m.gt != null ? gtLabel(m.gt, d.time.first) : fmtTime(m.ts))),
+        h('div', { class: 'meta' }, h('b', {}, me ? `${d.consultantName} (you)` : c?.name ?? m.author), c ? h('span', { class: 'role' }, c.role) : null, h('time', { title: `Real time: ${fmtTime(m.ts)}` }, m.gt != null ? gtLabel(m.gt, d.time.first) : fmtTime(m.ts))),
         h('div', { class: 'text' }, m.text),
         hidden,
       ),
@@ -955,7 +987,7 @@ function mountSession(sid, sub) {
     if (!changed('side', key)) return;
     S.keys.sideChar = S.charId;
 
-    const notes = h('textarea', { class: 'input', id: 'notes-input', value: d.notes[c.id] || '', placeholder: 'Co już wiesz, czego się domyślasz, z kim trzyma…', oninput: onNotes });
+    const notes = h('textarea', { class: 'input', id: 'notes-input', value: d.notes[c.id] || '', placeholder: 'What you know, what you suspect, whose side they’re on…', oninput: onNotes });
     const saved = h('div', { class: 'saved', 'aria-live': 'polite' });
     let timer = null;
     function onNotes() {
@@ -965,28 +997,28 @@ function mountSession(sid, sub) {
       timer = setTimeout(async () => {
         try {
           await api('PUT', url('/notes'), { charId: c.id, text: notes.value });
-          saved.textContent = 'Zapisano';
+          saved.textContent = 'Saved';
         } catch (e) {
-          saved.textContent = `Nie zapisano: ${e.message}`;
+          saved.textContent = `Not saved: ${e.message}`;
         }
       }, 700);
     }
 
     fill(dossier, 
-      h('span', { class: 'label' }, ch ? (ch.type === 'dm' ? 'Rozmówca' : 'Obecni') : 'Postacie'),
+      h('span', { class: 'label' }, ch ? (ch.type === 'dm' ? 'Talking to' : 'Present') : 'Characters'),
       h('div', { class: 'dossier-people' }, people.map((id) => h('button', { class: id === S.charId ? 'on' : '', onclick: () => showCard(id) }, avatarEl(charById(id), 'sm'), firstName(charById(id))))),
-      h('div', { class: 'dossier-head' }, avatarEl(c, 'lg'), h('div', {}, h('h3', {}, c.name), h('p', {}, `${c.role} · ${c.side === 'zespol' ? 'twój zespół' : 'klient'}`))),
-      h('div', { class: 'field' }, h('span', { class: 'label' }, 'Co wiesz o tej osobie'), h('div', { class: 'public' }, c.publicInfo || '—')),
+      h('div', { class: 'dossier-head' }, avatarEl(c, 'lg'), h('div', {}, h('h3', {}, c.name), h('p', {}, `${c.role} · ${c.side === 'team' ? 'your team' : 'client'}`))),
+      h('div', { class: 'field' }, h('span', { class: 'label' }, 'What you know about this person'), h('div', { class: 'public' }, c.publicInfo || '—')),
       d.status === 'active'
         ? h(
             'div',
             { class: 'actions' },
-            ch?.type === 'dm' && ch.participants[0] === c.id ? null : h('button', { class: 'btn small', onclick: () => selectChannel(`dm-${c.id}`) }, 'Czat 1:1'),
-            h('button', { class: 'btn small', onclick: () => openMeetingForm([c.id]) }, 'Umów spotkanie'),
+            ch?.type === 'dm' && ch.participants[0] === c.id ? null : h('button', { class: 'btn small', onclick: () => selectChannel(`dm-${c.id}`) }, '1:1 chat'),
+            h('button', { class: 'btn small', onclick: () => openMeetingForm([c.id]) }, 'Book a meeting'),
           )
         : null,
       calendarView(c),
-      h('div', { class: 'field' }, h('label', { class: 'label', for: 'notes-input' }, 'Twoje notatki'), notes, saved),
+      h('div', { class: 'field' }, h('label', { class: 'label', for: 'notes-input' }, 'Your notes'), notes, saved),
       d.revealed ? hiddenBox(c, d.status === 'done') : null,
     );
   }
@@ -1005,7 +1037,7 @@ function mountSession(sid, sub) {
           {
             type: 'button',
             class: `cal-row ${day === t.day ? 'today' : ''} ${day === listDay ? 'picked' : ''}`,
-            title: 'Pokaż wpisy z tego dnia',
+            title: 'Show this day’s entries',
             onclick: () => {
               S.calDay = day;
               S.keys.side = '';
@@ -1019,7 +1051,7 @@ function mountSession(sid, sub) {
             blocks.map((b) =>
               h(
                 'span',
-                { class: `cal-block ${b.withYou ? 'you' : ''} ${b.private || b.title === 'Zajęte' ? 'private' : ''}`, style: `left:${dayPct(b.from)}%;width:${dayPct(b.to) - dayPct(b.from)}%`, title: `${hhmm(b.from)}–${hhmm(b.to)} ${b.title}` },
+                { class: `cal-block ${b.withYou ? 'you' : ''} ${b.private || b.title === 'Busy' ? 'private' : ''}`, style: `left:${dayPct(b.from)}%;width:${dayPct(b.to) - dayPct(b.from)}%`, title: `${hhmm(b.from)}–${hhmm(b.to)} ${b.title}` },
                 b.title,
               ),
             ),
@@ -1029,18 +1061,18 @@ function mountSession(sid, sub) {
       );
     }
     const listed = c.calendar.filter((b) => b.day === listDay).sort((a, b) => a.from - b.from);
-    const now = c.busy ? `Teraz: ${c.busy.title}, do ${c.busy.untilDay === t.day ? c.busy.untilLabel : dayName(c.busy.untilDay, t.first)}` : 'Teraz: ma wolną chwilę';
+    const now = c.busy ? `Now: ${c.busy.title}, until ${c.busy.untilDay === t.day ? c.busy.untilLabel : dayName(c.busy.untilDay, t.first)}` : 'Now: has a free moment';
     return h(
       'div',
       { class: 'field' },
-      h('span', { class: 'label' }, 'Kalendarz'),
+      h('span', { class: 'label' }, 'Calendar'),
       h('div', { class: `cal-now-text ${c.busy ? 'busy' : 'free'}` }, now),
       h('div', { class: 'cal' }, h('div', { class: 'cal-scale' }, h('span', {}, '9:00'), h('span', {}, '13:00'), h('span', {}, '17:00')), rows),
       h(
         'ul',
-        { class: 'cal-list', 'aria-label': `Wpisy: ${dayName(listDay, t.first)}` },
+        { class: 'cal-list', 'aria-label': `Entries: ${dayName(listDay, t.first)}` },
         h('li', { class: 'cal-list-day' }, dayName(listDay, t.first)),
-        listed.length ? listed.map((b) => h('li', {}, h('b', {}, `${hhmm(b.from)}–${hhmm(b.to)} `), b.title)) : h('li', {}, 'Cały dzień wolny.'),
+        listed.length ? listed.map((b) => h('li', {}, h('b', {}, `${hhmm(b.from)}–${hhmm(b.to)} `), b.title)) : h('li', {}, 'Free all day.'),
       ),
     );
   }
@@ -1049,16 +1081,16 @@ function mountSession(sid, sub) {
     return h(
       'div',
       { class: 'hidden-box' },
-      h('span', { class: 'label' }, afterSession ? 'Odsłonięte po sesji' : 'Ukryte (tryb trenera)'),
-      h('div', { class: 'field' }, h('span', { class: 'label' }, 'Zaufanie do ciebie'), h('div', { class: 'meter-row' }, meter(c.support, c.supportHistory?.[0]), h('span', { class: 'num' }, sign(c.support))), h('span', { class: 'muted', style: 'font-size:12px' }, `Przebieg: ${(c.supportHistory || []).map(sign).join(' → ')}`)),
+      h('span', { class: 'label' }, afterSession ? 'Revealed after the session' : 'Hidden (trainer mode)'),
+      h('div', { class: 'field' }, h('span', { class: 'label' }, 'Support for you'), h('div', { class: 'meter-row' }, meter(c.support, c.supportHistory?.[0]), h('span', { class: 'num' }, sign(c.support))), h('span', { class: 'muted', style: 'font-size:12px' }, `History: ${(c.supportHistory || []).map(sign).join(' → ')}`)),
       c.secrets?.length
-        ? h('div', { class: 'field' }, h('span', { class: 'label' }, 'Sekrety'), h('ul', { class: 'secret-list' }, c.secrets.map((s) => h('li', { class: s.revealed ? 'done' : '' }, h('span', { class: 'mark' }, s.revealed ? '✓' : '·'), h('span', {}, h('b', {}, `[${s.id}] `), s.text)))))
+        ? h('div', { class: 'field' }, h('span', { class: 'label' }, 'Secrets'), h('ul', { class: 'secret-list' }, c.secrets.map((s) => h('li', { class: s.revealed ? 'done' : '' }, h('span', { class: 'mark' }, s.revealed ? '✓' : '·'), h('span', {}, h('b', {}, `[${s.id}] `), s.text)))))
         : null,
-      h('details', { class: 'card-body' }, h('summary', {}, 'Pełna karta postaci'), h('pre', {}, c.body)),
+      h('details', { class: 'card-body' }, h('summary', {}, 'Full character card'), h('pre', {}, c.body)),
     );
   }
 
-  // For humans: the "Projekt" view: money and points, open decisions, milestones, tasks, the team, the log and the ledger.
+  // For humans: the "Project" view: money and points, open decisions, milestones, tasks, the team, the log and the ledger.
   function renderProject() {
     const d = S.data;
     const pr = d.project;
@@ -1070,10 +1102,10 @@ function mountSession(sid, sub) {
     };
     // Effects shown before a decision: time, money and who you must talk to; quality only as a risk, trust not at all.
     const effectChips = (e) => [
-      e.hours ? h('span', { class: 'chip' }, `+${String(e.hours).replace('.', ',')} h pracy`) : null,
-      e.cost ? h('span', { class: 'chip down' }, `koszt ${money(e.cost)}`) : null,
-      e.quality < 0 ? h('span', { class: 'chip secret' }, 'ryzyko dla jakości') : null,
-      e.talk ? h('span', { class: 'chip' }, `wymaga rozmowy: ${firstName(charById(e.talk))}`) : null,
+      e.hours ? h('span', { class: 'chip' }, `+${e.hours} h of work`) : null,
+      e.cost ? h('span', { class: 'chip down' }, `cost ${money(e.cost)}`) : null,
+      e.quality < 0 ? h('span', { class: 'chip secret' }, 'risk to quality') : null,
+      e.talk ? h('span', { class: 'chip' }, `needs a talk with ${firstName(charById(e.talk))}`) : null,
     ];
     const tile = (label, value, note, cls = '') => h('div', { class: `tile ${cls}` }, h('span', { class: 'label' }, label), h('b', {}, value), note ? h('span', { class: 'muted' }, note) : null);
     const accepted = pr.milestones.filter((m) => m.status === 'accepted');
@@ -1081,13 +1113,13 @@ function mountSession(sid, sub) {
     const summary = h(
       'div',
       { class: 'tiles' },
-      tile('Budżet', money(pr.cash), `na start ${money(pr.startCash)}`, pr.runwayDays != null && pr.runwayDays < 2 ? 'low' : ''),
-      tile('Koszt zespołu', `${money(pr.burnPerDay)} / dzień`, pr.runwayDays != null ? `wystarczy na ok. ${String(pr.runwayDays).replace('.', ',')} dnia` : null),
-      tile('Odebrane', `${accepted.length} z ${pr.milestones.length}`, `klient zapłacił ${money(accepted.reduce((sum, m) => sum + m.amount, 0))}`),
-      tile('Punkty dziś', String(pr.points), `dziennie ${pr.pointsDaily}`, pr.points <= 0 ? 'low' : ''),
+      tile('Budget', money(pr.cash), `at start ${money(pr.startCash)}`, pr.runwayDays != null && pr.runwayDays < 2 ? 'low' : ''),
+      tile('Team cost', `${money(pr.burnPerDay)} / day`, pr.runwayDays != null ? `lasts about ${pr.runwayDays} days` : null),
+      tile('Accepted', `${accepted.length} of ${pr.milestones.length}`, `client paid ${money(accepted.reduce((sum, m) => sum + m.amount, 0))}`),
+      tile('Points today', String(pr.points), `${pr.pointsDaily} per day`, pr.points <= 0 ? 'low' : ''),
     );
     const outcome = pr.outcome
-      ? h('div', { class: `banner ${pr.outcome.result === 'sukces' ? '' : 'error'}` }, `${pr.outcome.text} Kasa na koniec: ${money(pr.outcome.cash)}, wynik projektu: ${money(pr.outcome.profit)}.`)
+      ? h('div', { class: `banner ${pr.outcome.result === 'success' ? '' : 'error'}` }, `${pr.outcome.text} Cash at the end: ${money(pr.outcome.cash)}, project result: ${money(pr.outcome.profit)}.`)
       : null;
 
     const open = pr.problems.filter((p) => p.status === 'open');
@@ -1095,7 +1127,7 @@ function mountSession(sid, sub) {
       ? h(
           'section',
           { class: 'proj-section' },
-          h('h3', {}, 'Decyzje do podjęcia'),
+          h('h3', {}, 'Decisions to make'),
           open.map((p) =>
             h(
               'div',
@@ -1113,11 +1145,11 @@ function mountSession(sid, sub) {
         )
       : null;
 
-    const msWord = { open: 'do zgłoszenia', review: 'w odbiorze…', accepted: 'odebrane', rejected: 'odrzucone' };
+    const msWord = { open: 'not submitted', review: 'in review…', accepted: 'accepted', rejected: 'rejected' };
     const milestones = h(
       'section',
       { class: 'proj-section' },
-      h('h3', {}, 'Kamienie milowe'),
+      h('h3', {}, 'Milestones'),
       pr.milestones.map((m) =>
         h(
           'div',
@@ -1126,8 +1158,8 @@ function mountSession(sid, sub) {
             'div',
             { class: 'row-main' },
             h('b', {}, m.title),
-            h('span', { class: 'muted' }, `Odbiera: ${m.acceptorName}. Wymaga: ${m.requiresTitles.join(', ')}.`),
-            m.status === 'rejected' && m.feedback ? h('p', { class: 'feedback' }, `„${m.feedback}”`) : null,
+            h('span', { class: 'muted' }, `Accepted by: ${m.acceptorName}. Requires: ${m.requiresTitles.join(', ')}.`),
+            m.status === 'rejected' && m.feedback ? h('p', { class: 'feedback' }, `“${m.feedback}”`) : null,
           ),
           h('span', { class: 'amount' }, money(m.amount)),
           h('span', { class: `chip st-${m.status}` }, msWord[m.status]),
@@ -1137,8 +1169,8 @@ function mountSession(sid, sub) {
             active && m.ready && (m.status === 'open' || m.status === 'rejected')
               ? h(
                   'button',
-                  { class: 'btn small primary', disabled: pr.points < pr.costTalk, title: pr.points < pr.costTalk ? 'Za mało punktów na dziś' : null, onclick: () => projectAction('accept', { milestone: m.id }) },
-                  `Poproś o odbiór (${pr.costTalk} pkt)`,
+                  { class: 'btn small primary', disabled: pr.points < pr.costTalk, title: pr.points < pr.costTalk ? 'Not enough points left today' : null, onclick: () => projectAction('accept', { milestone: m.id }) },
+                  `Ask for acceptance (${pr.costTalk} pts)`,
                 )
               : null,
           ),
@@ -1147,23 +1179,23 @@ function mountSession(sid, sub) {
     );
 
     const onTeam = pr.team.filter((m) => m.onProject);
-    const taskWord = { todo: 'do zlecenia', active: 'w toku', blocked: 'czeka na decyzję', waiting: 'czeka na rozmowę', done: 'gotowe' };
+    const taskWord = { todo: 'not assigned', active: 'in progress', blocked: 'waiting for a decision', waiting: 'waiting for a talk', done: 'done' };
     const tasks = h(
       'section',
       { class: 'proj-section' },
-      h('h3', {}, 'Zadania'),
+      h('h3', {}, 'Tasks'),
       pr.tasks.map((t) => {
         const rejected = pr.milestones.some((m) => m.status === 'rejected' && m.requires.includes(t.id));
         const actions = [];
         if (active && t.status === 'todo') {
-          actions.push(h('button', { class: 'btn small', onclick: () => projectAction('estimate', { task: t.id }) }, t.estimateH ? 'Wyceń ponownie' : 'Poproś o wycenę'));
+          actions.push(h('button', { class: 'btn small', onclick: () => projectAction('estimate', { task: t.id }) }, t.estimateH ? 'Estimate again' : 'Ask for an estimate'));
           actions.push(
-            h('button', { class: 'btn small primary', disabled: !t.canStart, title: t.canStart ? null : `Najpierw: ${t.deps.join(', ')}`, onclick: () => ((ui.assign = t.id), redraw()) }, 'Zleć…'),
+            h('button', { class: 'btn small primary', disabled: !t.canStart, title: t.canStart ? null : `First: ${t.deps.join(', ')}`, onclick: () => ((ui.assign = t.id), redraw()) }, 'Assign…'),
           );
         }
-        if (t.status === 'done' && t.deliverable) actions.push(h('button', { class: 'btn small ghost', onclick: () => ((ui.show[t.id] = !ui.show[t.id]), redraw()) }, ui.show[t.id] ? 'Ukryj wynik' : 'Pokaż wynik'));
-        if (active && t.status === 'done' && rejected) actions.push(h('button', { class: 'btn small', onclick: () => projectAction('rework', { task: t.id }) }, 'Zleć poprawki'));
-        const word = t.status === 'waiting' && t.waitFor ? `czeka na twoją rozmowę: ${t.waitFor.name}` : taskWord[t.status];
+        if (t.status === 'done' && t.deliverable) actions.push(h('button', { class: 'btn small ghost', onclick: () => ((ui.show[t.id] = !ui.show[t.id]), redraw()) }, ui.show[t.id] ? 'Hide result' : 'Show result'));
+        if (active && t.status === 'done' && rejected) actions.push(h('button', { class: 'btn small', onclick: () => projectAction('rework', { task: t.id }) }, 'Request rework'));
+        const word = t.status === 'waiting' && t.waitFor ? `waiting for your talk with ${t.waitFor.name}` : taskWord[t.status];
         return h(
           'div',
           { class: `row task st-${t.status}` },
@@ -1172,7 +1204,7 @@ function mountSession(sid, sub) {
             { class: 'row-main' },
             h('b', {}, t.title),
             h('span', { class: 'muted' }, t.desc),
-            t.status === 'todo' && !t.canStart ? h('span', { class: 'muted' }, `Wymaga: ${t.deps.join(', ')}.`) : null,
+            t.status === 'todo' && !t.canStart ? h('span', { class: 'muted' }, `Requires: ${t.deps.join(', ')}.`) : null,
             ui.assign === t.id && active ? assignForm(t, onTeam) : null,
             ui.show[t.id] ? h('pre', { class: 'deliverable' }, t.deliverable) : null,
           ),
@@ -1180,9 +1212,9 @@ function mountSession(sid, sub) {
             'div',
             { class: 'task-meta' },
             h('span', {}, t.assignee ? firstName(charById(t.assignee)) : '—'),
-            t.estimateH ? h('span', { class: 'muted' }, `wycena: ${daysText(t.estimateH)}`) : null,
+            t.estimateH ? h('span', { class: 'muted' }, `estimate: ${daysText(t.estimateH)}`) : null,
             t.status !== 'todo' ? h('span', { class: 'progress', title: `${Math.round(t.progress * 100)}%` }, h('span', { style: `width:${Math.round(t.progress * 100)}%` })) : null,
-            t.status === 'active' ? h('span', { class: 'muted' }, `zostało ok. ${String(t.remainingH).replace('.', ',')} h`) : null,
+            t.status === 'active' ? h('span', { class: 'muted' }, `about ${t.remainingH} h left`) : null,
           ),
           h('span', { class: `chip st-${t.status}` }, word),
           h('div', { class: 'row-actions' }, actions),
@@ -1193,18 +1225,18 @@ function mountSession(sid, sub) {
     const team = h(
       'section',
       { class: 'proj-section' },
-      h('h3', {}, 'Zespół'),
+      h('h3', {}, 'Team'),
       pr.team.map((m) =>
         h(
           'div',
           { class: 'row member' },
-          h('div', { class: 'person-chip' }, avatarEl(m), h('div', { class: 'who' }, h('b', {}, m.name), h('span', {}, `${m.role} · ${money(m.rate)} / dzień`))),
-          h('span', { class: `chip ${m.onProject && !m.task ? 'secret' : ''}` }, !m.onProject ? 'poza projektem' : m.task ? `pracuje: ${m.task}` : 'bez zadania, a kosztuje'),
+          h('div', { class: 'person-chip' }, avatarEl(m), h('div', { class: 'who' }, h('b', {}, m.name), h('span', {}, `${m.role} · ${money(m.rate)} / day`))),
+          h('span', { class: `chip ${m.onProject && !m.task ? 'secret' : ''}` }, !m.onProject ? 'off the project' : m.task ? `working on: ${m.task}` : 'no task, still costs'),
           h(
             'label',
             { class: 'toggle' },
             h('input', { type: 'checkbox', id: `team-${m.id}`, checked: m.onProject, disabled: !active, onchange: (e) => projectAction('team', { who: m.id, onProject: e.target.checked }) }),
-            'Na projekcie',
+            'On the project',
           ),
         ),
       ),
@@ -1213,13 +1245,13 @@ function mountSession(sid, sub) {
     const logList = h(
       'section',
       { class: 'proj-section' },
-      h('h3', {}, 'Dziennik'),
+      h('h3', {}, 'Log'),
       h('ul', { class: 'log' }, [...pr.log].reverse().map((e) => h('li', { class: `log-${e.kind}` }, h('time', {}, e.when), h('span', {}, e.text)))),
     );
     const ledger = h(
       'section',
       { class: 'proj-section' },
-      h('h3', {}, 'Finanse'),
+      h('h3', {}, 'Finances'),
       h('ul', { class: 'log' }, [...pr.ledger].reverse().map((e) => h('li', {}, h('time', {}, e.when), h('span', { class: e.amount < 0 ? 'neg' : 'pos' }, `${e.amount > 0 ? '+' : ''}${money(e.amount)}`), h('span', {}, e.label)))),
     );
     return [summary, outcome, decisions, milestones, tasks, team, h('div', { class: 'two-col' }, logList, ledger)];
@@ -1229,14 +1261,14 @@ function mountSession(sid, sub) {
     const select = h(
       'select',
       { class: 'input', id: `assign-${t.id}` },
-      team.map((m) => h('option', { value: m.id, selected: m.id === t.who }, `${m.name}${m.task ? ` (ma zadanie: ${m.task})` : ' (bez zadania)'}`)),
+      team.map((m) => h('option', { value: m.id, selected: m.id === t.who }, `${m.name}${m.task ? ` (busy with: ${m.task})` : ' (no task)'}`)),
     );
     const brief = h('textarea', {
       class: 'input',
       id: `brief-${t.id}`,
       rows: '4',
       value: S.briefs[t.id] || '',
-      placeholder: 'Co zespół musi wiedzieć: ustalenia z klientem (np. KPI i ich definicje, właściwe pliki), zakres, priorytety…',
+      placeholder: 'What the team needs to know: what you agreed with the client (e.g. the KPIs and their definitions, the right files), scope, priorities…',
       oninput: (e) => (S.briefs[t.id] = e.target.value),
     });
     return h(
@@ -1249,11 +1281,11 @@ function mountSession(sid, sub) {
           projectAction('assign', { task: t.id, who: select.value, brief: brief.value });
         },
       },
-      h('label', { class: 'label', for: select.id }, 'Kto robi'),
+      h('label', { class: 'label', for: select.id }, 'Who does it'),
       select,
-      h('label', { class: 'label', for: brief.id }, 'Brief dla zespołu'),
+      h('label', { class: 'label', for: brief.id }, 'Brief for the team'),
       brief,
-      h('div', { class: 'actions' }, h('button', { class: 'btn small primary', type: 'submit' }, 'Zleć'), h('button', { class: 'btn small ghost', type: 'button', onclick: () => ((S.projectUi.assign = null), (S.keys.chat = ''), renderChat()) }, 'Anuluj')),
+      h('div', { class: 'actions' }, h('button', { class: 'btn small primary', type: 'submit' }, 'Assign'), h('button', { class: 'btn small ghost', type: 'button', onclick: () => ((S.projectUi.assign = null), (S.keys.chat = ''), renderChat()) }, 'Cancel')),
     );
   }
 
@@ -1268,7 +1300,7 @@ function mountSession(sid, sub) {
   }
 
   function renderDebrief(db) {
-    if (!db) return [h('p', { class: 'muted' }, 'Brak podsumowania.')];
+    if (!db) return [h('p', { class: 'muted' }, 'No summary.')];
     const listBlock = (label, items) => h('div', {}, h('span', { class: 'label' }, label), items.length ? h('ul', {}, items.map((x) => h('li', {}, x))) : h('p', { class: 'muted', style: 'margin:4px 0 0' }, '—'));
     return [
       h(
@@ -1278,13 +1310,13 @@ function mountSession(sid, sub) {
         h(
           'div',
           { class: 'score-text' },
-          db.outcome ? h('p', { class: `outcome ${db.outcome.result === 'sukces' ? 'win' : 'loss'}` }, `${db.outcome.text} Kasa na koniec: ${money(db.outcome.cash)}, wynik projektu: ${money(db.outcome.profit)}.`) : null,
-          h('p', {}, db.summary), db.endedAt ? h('p', { class: 'muted' }, `Koniec sesji: ${db.endedAt}${db.endedBy === 'deadline' ? '. Skończył się czas, zebrał się zarząd.' : '.'}`) : null),
+          db.outcome ? h('p', { class: `outcome ${db.outcome.result === 'success' ? 'win' : 'loss'}` }, `${db.outcome.text} Cash at the end: ${money(db.outcome.cash)}, project result: ${money(db.outcome.profit)}.`) : null,
+          h('p', {}, db.summary), db.endedAt ? h('p', { class: 'muted' }, `Session ended: ${db.endedAt}${db.endedBy === 'deadline' ? '. Time ran out and the board met.' : '.'}`) : null),
       ),
       h(
         'section',
         {},
-        h('h3', {}, 'Postacie'),
+        h('h3', {}, 'Characters'),
         h(
           'div',
           { class: 'debrief-people' },
@@ -1294,14 +1326,14 @@ function mountSession(sid, sub) {
               { class: 'debrief-person' },
               h('div', { class: 'top' }, h('div', { class: 'person-chip' }, avatarEl(c), h('div', { class: 'who' }, h('b', {}, c.name), h('span', {}, c.role))), h('div', { class: 'meter-row' }, meter(c.end, c.start), h('span', { class: 'num' }, `${sign(c.start)} → ${sign(c.end)}`))),
               c.comment ? h('p', { class: 'comment' }, c.comment) : null,
-              h('div', { class: 'cols' }, listBlock('Odkryte', c.discovered), listBlock('Przeoczone', c.missed)),
-              h('span', { class: 'muted', style: 'font-size:13px' }, `Sekrety ujawnione: ${c.secretsRevealed.length} z ${c.secretsRevealed.length + c.secretsHidden.length}. Pełne karty są w panelu po prawej.`),
+              h('div', { class: 'cols' }, listBlock('Uncovered', c.discovered), listBlock('Missed', c.missed)),
+              h('span', { class: 'muted', style: 'font-size:13px' }, `Secrets revealed: ${c.secretsRevealed.length} of ${c.secretsRevealed.length + c.secretsHidden.length}. The full cards are in the panel on the right.`),
             ),
           ),
         ),
       ),
-      db.keyMoments.length ? h('section', {}, h('h3', {}, 'Kluczowe momenty'), db.keyMoments.map((m) => h('div', { class: 'moment' }, h('blockquote', {}, m.quote), h('p', {}, m.comment)))) : null,
-      db.tips.length ? h('section', {}, h('h3', {}, 'Na następny raz'), h('ul', { class: 'tips' }, db.tips.map((t) => h('li', {}, t)))) : null,
+      db.keyMoments.length ? h('section', {}, h('h3', {}, 'Key moments'), db.keyMoments.map((m) => h('div', { class: 'moment' }, h('blockquote', {}, m.quote), h('p', {}, m.comment)))) : null,
+      db.tips.length ? h('section', {}, h('h3', {}, 'Next time'), h('ul', { class: 'tips' }, db.tips.map((t) => h('li', {}, t)))) : null,
     ];
   }
 
@@ -1322,8 +1354,8 @@ function mountSession(sid, sub) {
   function openBrief() {
     const d = S.data;
     fill(briefDialog, 
-      h('div', { class: 'dialog-body' }, h('h2', {}, d.scenarioTitle), h('span', { class: 'label' }, 'Brief'), h('div', { class: 'text' }, d.brief), h('span', { class: 'label' }, 'Twój cel'), h('div', { class: 'text' }, d.goal)),
-      h('div', { class: 'dialog-foot' }, h('button', { class: 'btn primary', onclick: () => briefDialog.close() }, d.status === 'active' ? 'Zaczynamy' : 'Zamknij')),
+      h('div', { class: 'dialog-body' }, h('h2', {}, d.scenarioTitle), h('span', { class: 'label' }, 'Brief'), h('div', { class: 'text' }, d.brief), h('span', { class: 'label' }, 'Your goal'), h('div', { class: 'text' }, d.goal)),
+      h('div', { class: 'dialog-foot' }, h('button', { class: 'btn primary', onclick: () => briefDialog.close() }, d.status === 'active' ? 'Let’s start' : 'Close')),
     );
     if (!briefDialog.open) briefDialog.showModal();
   }
@@ -1385,5 +1417,119 @@ function mountSession(sid, sub) {
   return () => {
     S.alive = false;
     clearTimeout(S.timer);
+    tour.stop();
   };
+}
+
+// ---------------------------------------------------------------- tour
+
+// For humans: a step-by-step tour. Each step dims the page, outlines one element (found by its data-tour attribute)
+// and explains it in a small card next to it. It follows the element as the page re-renders.
+function createTour(getSteps, onDone) {
+  let steps = [];
+  let index = 0;
+  let layer = null;
+  let frame = 0;
+
+  const targetOf = (step) => (step.target ? document.querySelector(`[data-tour="${step.target}"]`) : null);
+  const onScreen = (el) => {
+    const r = el?.getBoundingClientRect();
+    return !!r && r.width > 0 && r.height > 0;
+  };
+
+  function start() {
+    stop();
+    steps = getSteps().filter((step) => !step.target || onScreen(targetOf(step)));
+    if (!steps.length) return;
+    layer = h('div', { class: 'tour', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Interface tour' });
+    document.body.append(layer);
+    document.addEventListener('keydown', onKey, true);
+    go(0);
+    frame = requestAnimationFrame(place);
+  }
+
+  function stop() {
+    cancelAnimationFrame(frame);
+    document.removeEventListener('keydown', onKey, true);
+    layer?.remove();
+    layer = null;
+  }
+
+  function close() {
+    stop();
+    onDone?.();
+  }
+
+  function go(i) {
+    index = i;
+    const step = steps[index];
+    const last = index === steps.length - 1;
+    const next = h('button', { class: 'btn primary small', onclick: () => (last ? close() : go(index + 1)) }, last ? 'Done' : 'Next');
+    fill(
+      layer,
+      h('div', { class: 'tour-spot' }),
+      h(
+        'div',
+        { class: 'tour-card' },
+        h('span', { class: 'label' }, `${index + 1} / ${steps.length}`),
+        h('h3', {}, step.title),
+        h('p', {}, step.text),
+        h(
+          'div',
+          { class: 'tour-foot' },
+          h('button', { class: 'btn ghost small skip', onclick: close }, last ? 'Close' : 'Skip tour'),
+          index > 0 ? h('button', { class: 'btn small', onclick: () => go(index - 1) }, 'Back') : null,
+          next,
+        ),
+      ),
+    );
+    targetOf(step)?.scrollIntoView({ block: 'nearest' });
+    next.focus();
+  }
+
+  // For humans: every frame, outline the current element and put the card below, above, right or left of it, whichever fits.
+  function place() {
+    if (!layer) return;
+    frame = requestAnimationFrame(place);
+    const spot = layer.querySelector('.tour-spot');
+    const card = layer.querySelector('.tour-card');
+    const el = targetOf(steps[index]);
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const [cw, ch, gap, pad, edge] = [card.offsetWidth, card.offsetHeight, 12, 6, 16];
+    const keep = (v, max) => Math.max(edge, Math.min(v, max));
+    if (!onScreen(el)) {
+      layer.classList.add('centered');
+      spot.hidden = true;
+      card.style.left = `${keep((vw - cw) / 2, vw - cw - edge)}px`;
+      card.style.top = `${keep((vh - ch) / 2, vh - ch - edge)}px`;
+      return;
+    }
+    layer.classList.remove('centered');
+    spot.hidden = false;
+    const r = el.getBoundingClientRect();
+    Object.assign(spot.style, { left: `${r.left - pad}px`, top: `${r.top - pad}px`, width: `${r.width + 2 * pad}px`, height: `${r.height + 2 * pad}px` });
+    let x = r.left;
+    let y = r.bottom + gap;
+    if (y + ch > vh - edge) {
+      if (r.top - gap - ch >= edge) y = r.top - gap - ch;
+      else if (r.right + gap + cw <= vw - edge) [x, y] = [r.right + gap, r.top];
+      else if (r.left - gap - cw >= edge) [x, y] = [r.left - gap - cw, r.top];
+      else [x, y] = [(vw - cw) / 2, vh - ch - edge];
+    }
+    card.style.left = `${keep(x, vw - cw - edge)}px`;
+    card.style.top = `${keep(y, vh - ch - edge)}px`;
+  }
+
+  function onKey(e) {
+    if (!layer) return;
+    if (e.key === 'Escape') close();
+    else if (e.key === 'ArrowRight') index < steps.length - 1 ? go(index + 1) : close();
+    else if (e.key === 'ArrowLeft' && index > 0) go(index - 1);
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
+  return { start, stop };
 }
