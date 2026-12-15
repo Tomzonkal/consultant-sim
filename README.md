@@ -1,6 +1,6 @@
 # Consultant Simulator
 
-### For humans
+### Overview
 - A local web app for practising conversations with stakeholders: characters played by AI have public roles, hidden goals and politics.
 - The consultant talks in meetings (a shared chat), in 1:1s and on their own team's channel, which applies pressure on its own.
 - Each character is a folder with a markdown card. Replies come from `claude -p` (your Claude Code login, no API key).
