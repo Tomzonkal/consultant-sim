@@ -1,0 +1,8 @@
+# Training sessions: transcripts and hidden game state, local only
+sessions/*
+!sessions/.gitkeep
+
+node_modules/
+.env
+*.log
+.DS_Store

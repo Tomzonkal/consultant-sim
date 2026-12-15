@@ -1,0 +1,18 @@
+{
+  "name": "consultant-sim",
+  "private": true,
+  "type": "module",
+  "description": "Symulator rozmów dla konsultantów: postacie AI z ukrytymi celami, spotkania i rozmowy 1:1.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Tomzonkal/consultant-sim.git"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "start:fake": "SIM_FAKE_CLAUDE=1 node server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
