@@ -94,3 +94,9 @@ The format and an example are in the in-app editor (right panel) and in `scenari
 - `## Calendar`: entries like `- mon-fri 9-12 | Title` or `- d3 13-15 | Title | private`. Days: `mon`…`fri`, a range (`mon-fri`), a list (`tue,thu`), `daily`, or working days (`d3`, `d3-d5`). The consultant sees private entries as "Busy"; the titles of the others are visible, so they can be hints.
 - `## Random meetings`: a pool of titles for random calendar entries. `## Acceptance expectations`: what this person needs to accept a milestone.
 - In the scenario: `working_days`, `start_date` (the day of the month of day 1, which is a Monday), `start: d1 12:00`, and an optional time in the starting meetings: `- kickoff | Kick-off | anna, marek | d1 12:00`.
+
+## License
+
+Copyright (C) 2026 Tomasz Jazdzewski
+
+[GNU AGPL-3.0](LICENSE) or any later version. You can use, change and share this simulator. If you share a changed version, or let people use it over a network (for example as a hosted training), you must publish your source code under the same license.

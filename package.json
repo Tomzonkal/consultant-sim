@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "description": "Conversation simulator for consultants: AI characters with hidden goals, meetings, 1:1 chats and a project with a budget.",
+  "license": "AGPL-3.0-or-later",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Tomzonkal/consultant-sim.git"
